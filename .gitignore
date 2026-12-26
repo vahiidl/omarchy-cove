@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+dist/
+docs/captures/
+.aws/
+.agents/
+.codex/
+.env
+*.log

@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement to Cove
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What would you like to do?
+      description: Describe the workflow, current friction and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility
+      description: Mention affected Omarchy controls, existing shortcuts, accessibility or hardware needs.

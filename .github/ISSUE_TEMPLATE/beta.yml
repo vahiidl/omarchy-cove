@@ -1,0 +1,30 @@
+name: Beta test report
+description: Share a repeatable result from an Omarchy test desktop
+title: "[Beta] "
+body:
+  - type: markdown
+    attributes:
+      value: Review the Diagnostics report before sharing. Omit private names, paths, screenshots, settings, backups and logs.
+  - type: textarea
+    id: version
+    attributes:
+      label: Cove, Omarchy and Hyprland versions
+      description: Include the plugin version before and after an update.
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Graphics driver, display scales, refresh rates and power source
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you try and what happened?
+      description: Include app type, Dock position, workspace and how often the behavior repeated.
+    validations:
+      required: true
+  - type: textarea
+    id: recovery
+    attributes:
+      label: Did the original bar, pins, wallpaper and shortcuts return after restoration?
+      description: Mention skipped checks and any changes that persisted.

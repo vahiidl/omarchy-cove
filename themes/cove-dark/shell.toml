@@ -1,0 +1,44 @@
+# Let the installed shell supply its other surface defaults.
+[lock]
+background = "#242532"
+background-alpha = 0.75
+text = "#ffffff"
+placeholder = "#f4f5ff"
+text-error = "#ffb8b2"
+border = "#ffffff"
+border-active = "#c5e1ff"
+border-error = "#ff6961"
+border-alpha = 0.76
+border-width = 1
+selection = "#389bff"
+selection-alpha = 0.56
+
+[menu]
+background = "#282a31"
+background-alpha = 0.94
+text = "#f7f7fa"
+border = "#ffffff"
+border-alpha = 0.24
+scrim = "#10111a"
+scrim-alpha = 0.18
+selected-background = "#1265d3"
+selected-background-alpha = 1.0
+selected-text = "#ffffff"
+selected-border = "#ffffff"
+selected-border-alpha = 0.10
+
+[popups]
+background = "#282a31"
+background-alpha = 0.94
+text = "#f7f7fa"
+border = "#ffffff"
+border-alpha = 0.26
+border-width = 1
+
+[tooltip]
+background = "#282a31"
+background-alpha = 0.96
+text = "#f7f7fa"
+border = "#ffffff"
+border-alpha = 0.2
+border-width = 1

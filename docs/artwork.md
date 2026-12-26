@@ -1,0 +1,14 @@
+# Wallpaper provenance
+
+## California photographs
+
+The following two JPEGs are distributed unchanged, with their own [CC BY-SA 3.0 license](https://creativecommons.org/licenses/by-sa/3.0/). They appear under California in the library. Source links include metadata and the full license notices.
+
+- [Coast of Point Reyes (TK31)](https://commons.wikimedia.org/wiki/File:Coast_of_Point_Reyes_(TK31).JPG) by Tobias Kleinlercher / Wikipedia, 2016, CC BY-SA 3.0. Saved as assets/california/Point-Reyes.jpg at 5760 × 3840.
+- [Tunnel View Yosemite August 2013 panorama](https://commons.wikimedia.org/wiki/File:Tunnel_View_Yosemite_August_2013_panorama.jpg) by King of Hearts / Wikimedia Commons / CC BY-SA 3.0, 2013. Saved as assets/california/Yosemite-Sunrise.jpg at 8000 × 3200.
+
+## Cove originals
+
+Arc Light, Arc Dark, Gold, Lake, Coast and Prism are original procedural illustrations rendered at 3840 × 2160. The source in `tools/art/wallpapers.mjs` draws vector curves and seeded landscapes. From the source tree, run `node tools/art/wallpapers.mjs` with librsvg available to regenerate the PNGs. The generator replaces the six source images. Review the results before packaging. The original wave logo, launcher art, status glyphs and illustrations share the project’s [0BSD license](../LICENSE).
+
+The preview and demo show a staged session with Cove UI and artificial entries. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.

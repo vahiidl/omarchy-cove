@@ -1,0 +1,71 @@
+# Changes
+
+## 0.22.0 · System Settings, Activity and window previews
+
+- Add 28 Settings destinations including the live activity monitor, defaults, hardware, software, display modes and a searchable index of installed Omarchy groups.
+- Star pages and review pending values. Detect stale choices, retain unrelated changes and verify direct native writes. Add blur effects, snapping, pointer, input and accessibility choices.
+- Copy a Markdown summary or an opt-in, read-only MCP configuration. No client configuration is edited by Cove.
+
+- Click a live Dock preview, drag to a neighboring desktop or control a matching media player. Keep one keyboard grab across menu target changes.
+- Open Activity for Focus time, recording, upcoming events and media. Keep up to ten text selections and file references in a temporary shelf. Clear personal items on lock and presentation privacy.
+- Tune panel contrast to the wallpaper and align switching, settings and notification motion with reduced motion preferences.
+- Skip cached wallpaper poster work. Alert on a returning, verified font conflict without modifying the cache.
+- Add portable release checks and private compositor coverage for preview gestures and Activity.
+
+## 0.21.0 · Control Center and motion
+
+- Recognize exact moves between Omarchy’s drawer and pinned row during upgrades. Keep the active widget order and reject conflicting edits.
+- Click Sound to adjust playback streams independently, mute one app, or change the output or input. Back and Escape return to the same panel. Presentation privacy hides stream and device names.
+- Reworked the glass rim, shadow, motion and icons. Control Center scrolls on short displays. Panel transitions can reverse and release input as soon as dismissal starts.
+- The status drawer opens toward free space. Dock magnification follows the latest pointer position once per frame. Dock tiles compress on press and show amber for apps requesting attention. Press feedback preserves fixed click targets.
+- Reuse the current blur setting across popups. Release extra audio subscriptions after leaving Sound. Respect reduced motion and solid surfaces.
+
+## 0.20.1 · One status row
+
+- Keep the chevron at the left edge and reveal apps and Omarchy widgets together in their saved drawer order. Pinned controls stay put.
+- Match the shell’s icon slots and optical size. Refine Ethernet, the Control Center switches and the expand and collapse arrows.
+- Preserve the original plugin objects, settings and click actions on upgrade.
+
+## 0.20.0 · Menu Bar and glass panels
+
+- Find tray apps, Omarchy widgets and system controls in one list. Drag or use arrows, move to either end, pin, hide or reveal through a single chevron. Preserve native widget settings and app actions.
+- Control Center, notifications, calendar and the application menu now have their own compositor surface. The density control changes the full panel. Stage, widgets, previews and Quick Look also have explicit blur rules.
+- Opaque fallback for disabled blur, a dedicated Ethernet symbol and migration checks for previously removed widgets. The user's existing bar background stays selected.
+
+## 0.19.0 · Presentation privacy and Dock refinements
+
+- Removing an app pin offers Undo for two seconds. Hovering pauses the timer. The toast clears half a second after you leave.
+- Presentation mode hides personal details in Cove. The preview switch now covers Mission Control, Stage, switching, Dock hints and minimize animations. New installations start with notification bodies and history off.
+- Stage keeps unrelated apps with matching names separate. Right-click a group to cycle its windows. Exported menus show checks and shortcuts and recheck items before invoking them.
+- Core Dock and Control Center labels follow Omarchy in Dutch and German. Updated contrast, keyboard focus, widget reset and Diagnostics report preview.
+- Added checks for side Docks, privacy, display reconnection and interrupted updates, plus a manual upgrade from the unmodified 0.18.1 runtime.
+
+## 0.18.1 · Dock menus
+
+Hyprland now handles outside clicks and keyboard input through a single focus grab. This fixes app and file menus losing the grab immediately after right-click. The update preserves existing desktop preferences.
+
+## 0.18.0 · Local beta
+
+This single beta includes the following development milestones since 0.13.3. The intermediate milestones were not separate public releases.
+
+- **0.14** adds compatibility checks, a setup preview, optional layout and wallpaper preservation, guided restoration and recovery without shell IPC.
+- **0.15** adds keyboard navigation for Dock menus, a shared magnification curve, side-Dock motion, a populated Trash icon, notification undo, clearer device states, Settings transitions and six original native 4K prints.
+- **0.16** adds a reproducible stock Dock comparison, higher input rates, synthetic workspace changes and a hardware test plan.
+- **0.17** adds the wave logo, light and dark screenshots, silent demo, animated preview, issue forms, automated checks and versioned visual baselines.
+- **0.18** packages the local beta with an attribution-free license for original work, documented updates, troubleshooting and a release checklist.
+
+## 0.13.3
+
+Opening Trash targets the appropriate Files view. Empty Trash still requires a separate destructive confirmation.
+
+## 0.13.2
+
+Dock menus target the selected window or file tile. Downloads and Trash can be hidden independently.
+
+## 0.13.1
+
+Added read-only font cache diagnostics and an explicit backup and repair action for a verified conflict.
+
+## 0.13.0
+
+Added customization, profiles and workspace controls while preserving Omarchy’s menu.

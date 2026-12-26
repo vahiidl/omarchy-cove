@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "vahid.cove",
+  "name": "Cove",
+  "author": "Cove contributors",
+  "version": "0.22.0",
+  "description": "A desktop for Omarchy with a glass Dock, Control Center, workspaces and reversible settings.",
+  "kinds": [
+    "bar-widget",
+    "service"
+  ],
+  "entryPoints": {
+    "barWidget": "Cove.qml",
+    "service": "Switcher.qml"
+  },
+  "barWidget": {
+    "displayName": "Cove",
+    "category": "System",
+    "description": "Application menu, window switching and system settings",
+    "allowMultiple": true,
+    "defaultSection": "left"
+  },
+  "license": "0BSD"
+}

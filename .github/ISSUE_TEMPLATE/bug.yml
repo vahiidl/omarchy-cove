@@ -1,0 +1,25 @@
+name: Bug report
+description: Help reproduce a Cove problem
+body:
+  - type: markdown
+    attributes:
+      value: Remove usernames, notifications, network names and private paths. Never attach live.json or a complete system log.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the shortest repeatable steps, how often it happens, and whether it happens with the stock desktop.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Environment
+      description: Cove version, install method, Omarchy version, Hyprland, Quickshell, graphics driver, display scale and refresh rate.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional evidence
+      description: Share a cropped image or the relevant redacted error only.

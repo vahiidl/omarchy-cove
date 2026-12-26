@@ -1,0 +1,43 @@
+[lock]
+background = "#fafaff"
+background-alpha = 0.79
+text = "#171822"
+placeholder = "#353743"
+text-error = "#951725"
+border = "#ffffff"
+border-active = "#ffffff"
+border-error = "#c72032"
+border-alpha = 0.88
+border-width = 1
+selection = "#007aff"
+selection-alpha = 0.32
+
+[menu]
+background = "#f7f8fb"
+background-alpha = 0.94
+text = "#22232a"
+border = "#242836"
+border-alpha = 0.17
+scrim = "#10111a"
+scrim-alpha = 0.18
+selected-background = "#0868da"
+selected-background-alpha = 1.0
+selected-text = "#ffffff"
+selected-border = "#ffffff"
+selected-border-alpha = 0.10
+
+[popups]
+background = "#f7f8fb"
+background-alpha = 0.94
+text = "#22232a"
+border = "#242836"
+border-alpha = 0.26
+border-width = 1
+
+[tooltip]
+background = "#f7f8fb"
+background-alpha = 0.96
+text = "#22232a"
+border = "#242836"
+border-alpha = 0.2
+border-width = 1
