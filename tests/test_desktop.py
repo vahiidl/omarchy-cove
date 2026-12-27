@@ -49,6 +49,83 @@ class TestDesktop(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"different value"):
             d.apply("network","dns","Google","DHCP")
 
+    def test_select_first_agent_and_check_installation(self):
+        with patch.object(d.shutil,"which",side_effect=lambda name: name=="codex"):
+            self.query.return_value=None
+            self.assertEqual(d.controls("agents")[0]["choices"],[])
+            self.query.return_value=""
+            self.assertEqual(d.controls("agents")[0]["choices"],["Not set","codex"])
+            self.query.side_effect=["",None]
+            with self.assertRaisesRegex(ValueError,"not installed"):
+                d.apply("agents","agent","Not set","codex")
+            self.query.assert_called_with("omarchy-default-agent","--installed","codex",failure=None)
+            self.run.assert_not_called()
+            self.query.side_effect=["","","codex"]
+            checked=d.apply("agents","agent","Not set","codex")
+            self.assertEqual(checked[0]["value"],"codex")
+            self.assertEqual(self.run.call_args.args[0],["omarchy-default-agent","--select","codex"])
+
+    def test_defaults_preflight_and_readback(self):
+        commands=[]
+        def fake_query(command,*args,**kwargs):
+            commands.append(command)
+            if command=="omarchy-default-editor": return "zeditor" if self.run.called else "subl"
+            return ""
+        self.query.side_effect=fake_query
+        with patch.object(d.shutil,"which",side_effect=lambda name: name in {"zeditor","subl","brave"}), \
+                patch.object(d,"read",return_value="") as read, patch.object(d,"catalog") as catalog, \
+                patch("builtins.print") as emit:
+            d.main(["defaults","editor","sublime_text","zed"])
+        self.assertEqual(self.run.call_args.args[0],["omarchy-default-editor","zed"])
+        self.assertEqual(commands.count("omarchy-default-editor"),2)
+        page_reads=len(d.DEFAULTS.keys()-{"agent"})+len(d.MIMES)
+        self.assertEqual(len(commands),1+page_reads)
+        self.assertEqual(read.call_count,3)
+        catalog.assert_not_called()
+        rows={r["key"]:r for r in json.loads(emit.call_args.args[0])["rows"]}
+        self.assertEqual(rows["editor"]["value"],"zed")
+        self.assertIn("brave",rows["browser"]["choices"])
+
+    def test_mime_unset_and_failed_reads(self):
+        base=d.HOME/".local/share/applications"
+        base.mkdir(parents=True)
+        (base/"viewer.desktop").touch()
+        (base/"mimeinfo.cache").write_text("application/pdf=viewer.desktop;bad.desktop;../other.desktop;\n")
+        with patch.object(d,"read",side_effect=lambda path:path.read_text() if path.parent==base else ""):
+            row=d.controls("defaults","application/pdf")[0]
+            self.assertEqual(row["choices"],["Not set","viewer.desktop"])
+            self.query.return_value=None
+            with self.assertRaisesRegex(ValueError,"changed"):
+                d.apply("defaults","application/pdf","Not set","viewer.desktop")
+            self.run.assert_not_called()
+
+    def test_services_single_user_query_and_no_duplicate_editable_units(self):
+        directory=d.CONFIG/"systemd/user"
+        directory.mkdir(parents=True)
+        (directory/"mine.service").touch()
+        personal={"unit":"mine.service","active":"active","sub":"running"}
+        system={"unit":"other.service","active":"active","sub":"running"}
+        self.query.side_effect=[json.dumps([personal,system]),json.dumps([system])]
+        rows=d.snapshot("services")
+        self.assertEqual(self.query.call_count,2)
+        self.assertEqual([r["group"] for r in rows],["Personal services","User services","System services"])
+        self.assertEqual(rows[0]["key"],"service:mine.service")
+
+    def test_login_items_keep_named_editor_only(self):
+        path=d.CONFIG/"hypr/autostart.lua"
+        path.parent.mkdir(parents=True)
+        path.write_text("local value = 2\n-- notes\nif value then\nend")
+        rows=d.snapshot("startup",include_routes=False)
+        self.assertEqual([row["title"] for row in rows],["Login applications"])
+        self.assertEqual(rows[0]["edit"],str(path))
+
+    def test_recent_upgrades(self):
+        path=d.HOME/"pacman.log"
+        self.assertEqual(d.recent_upgrades(path),[])
+        latest="[2026-04-04] [ALPM] upgraded omarchy (4.0 -> 4.1)"
+        path.write_text("[old] upgraded omarchy (3.9 -> 4.0)\n"+"x"*150000+"\n"+latest+"\n")
+        self.assertEqual(d.recent_upgrades(path),[latest])
+
     def test_targeted_monitor(self):
         self.query.side_effect=lambda *cmd: {
             "hyprctl":json.dumps([{"name":"DP-1","refreshRate":120,"availableModes":["1920x1080@120.00Hz","1920x1080@60.00Hz"]},{"name":"--help"}]),

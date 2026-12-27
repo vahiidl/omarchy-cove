@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import "Hubs.js" as Hubs
+import "Review.js" as Review
 
 FocusScope {
     id: panel
@@ -16,6 +17,9 @@ FocusScope {
     property string message: qsTr("Reading system settings…")
     property var history: [0]
     property int index: 0
+    property var positions: [0]
+    readonly property int route: history[index] ?? 0
+    readonly property int section: Hubs.owner(route)
     property var initialValues: ({})
     readonly property var direct: ["studio","compactStatus","battery","percentage","settingsIcon","dateVisible","time24","noticeBodies","noticeHistory","lockAfter","saverAfter","appearance","glass","accentIndex","highlight","iconStyle",
         "scrollBars","wallpaper","dockPosition","hideDock","dockSize","magnification","dockBadges","dockDownloads","dockTrash","desktopWidgets","hotCorner","overviewGesture","dockScope","downloadsView","weatherWidget","wifiActive","bluetoothActive","batteryActive","displayIconActive","soundIconActive","autoAppearance","wallpaperClick","windowPreviews","separatePins","indicators","windowLayout","defaultLayout","barStyle","seconds",
@@ -23,7 +27,7 @@ FocusScope {
     property var sections: [qsTr("Appearance"),qsTr("Desktop & Dock"),qsTr("Menu Bar"),
         qsTr("Wallpaper"),qsTr("Mouse"),qsTr("Trackpad"),qsTr("Windows"),
         qsTr("General"),qsTr("Accessibility"),qsTr("Keyboard"),qsTr("Wi-Fi"),qsTr("Bluetooth"),
-        qsTr("Displays"),qsTr("Sound"),qsTr("Notifications"),qsTr("Energy"),qsTr("Customize"),qsTr("Diagnostics")].concat(Hubs.pages.map(p=>p[1]))
+        qsTr("Displays"),qsTr("Sound"),qsTr("Notifications"),qsTr("Energy"),"",qsTr("Diagnostics")].concat(Hubs.pages.map(p=>p[1] || ""))
     palette.windowText: model.ink
     palette.text: model.ink
     palette.buttonText: model.ink
@@ -64,27 +68,33 @@ FocusScope {
         ready = true
         message = ""
     }
+    function equal(a,b) {
+        if (a===b) return true
+        if (!a || !b || typeof a!=="object" || typeof b!=="object" || Array.isArray(a)!==Array.isArray(b)) return false
+        const keys=Object.keys(a)
+        return keys.length===Object.keys(b).length && keys.every(k=>Object.prototype.hasOwnProperty.call(b,k) && equal(a[k],b[k]))
+    }
     function changes() {
         const v = values()
-        for (const k of Object.keys(v)) if (v[k] === initialValues[k]) delete v[k]
+        v.studio=Review.cleaned(initialValues.studio || {},v.studio)
+        for (const k of Object.keys(v)) if (v[k] === initialValues[k] || (typeof v[k]==="object" && equal(v[k],initialValues[k]))) delete v[k]
         return v
     }
     function details() {
         const updated=changes()
         const rows=[]
         function add(k,a,b) {
-            if (JSON.stringify(a)===JSON.stringify(b)) return
-            const label=model.controls.find(r=>r.key===k)?.title || k.replace(/([A-Z])/g," $1").replace(/^./,s=>s.toUpperCase())
-            function field(v) {
-                if (typeof v==="boolean") return v ? qsTr("On") : qsTr("Off")
-                if (v===undefined) return qsTr("Default")
-                const names={appearance:["Light","Dark"],dockScope:["Current desktop","All desktops"],dockPosition:["Bottom","Left","Right"],
-                    barStyle:["Transparent","Frosted","Opaque"],wallpaper:["Gold","Lake","Coast","Arc Light","Arc Dark","Automatic"]}
-                if (names[k]?.[v]) return names[k][v]
-                if (Array.isArray(v)) return k==="favorites" ? v.map(i=>panel.sections[i]).join(", ") : v.join(", ")
-                return typeof v==="object" ? JSON.stringify(v) : String(v)
+            if (equal(a,b)) return
+            const label=model.controls.find(r=>r.key===k)?.title || Review.labels[k] || Review.pretty(k)
+            function change(title,oldValue,newValue) {
+                rows.push({label:title,previous:Review.describe(k,oldValue,model.names),
+                           next:Review.describe(k,newValue,model.names)})
             }
-            rows.push({label,previous:field(a),next:field(b)})
+            const value=b ?? a
+            if (value && typeof value==="object" && !Array.isArray(value)) {
+                for (const id of new Set([...Object.keys(a || {}),...Object.keys(b || {})]))
+                    if (!equal(a?.[id],b?.[id])) change(label+" · "+Review.entry(k,id),a?.[id],b?.[id])
+            } else change(label,a,b)
         }
         for (const key of Object.keys(updated)) {
             if (key==="studio") {
@@ -95,25 +105,43 @@ FocusScope {
         return rows
     }
     readonly property bool dirty: ready && Object.keys(changes()).length > 0
-    function visit(i) {
-        if (history[index] === i) return
-        history = history.slice(0,index+1).concat(i).slice(-48)
-        index = history.length - 1
+    readonly property bool writing: settings.writing
+    readonly property bool locked: busy || writing
+    readonly property bool discarding: discard.visible
+    function visit(destination) {
+        if (locked) return
+        const owner=Hubs.owner(destination)
+        const next=destination===16 ? 46 : (owner===destination || Hubs.details[owner]?.some(g=>g.includes(destination)) ? destination : owner)
+        if (route===next) return
+        positions[index]=settings.scrollPosition
+        positions=positions.slice(0,index+1).concat(0).slice(-48)
+        history=history.slice(0,index+1).concat(next).slice(-48)
+        index=history.length-1
+        settings.arrive(0,section!==route ? 1 : 0)
+    }
+    function moveHistory(direction,keyboard=false) {
+        if (locked || index+direction<0 || index+direction>=history.length) return
+        positions[index]=settings.scrollPosition
+        const previous=route
+        index+=direction
+        settings.arrive(positions[index],direction,keyboard ? previous : -1)
     }
     Rectangle { anchors.fill: parent; color: model.panel }
     Settings {
         id: settings
         anchors.fill: parent
+        initialized: panel.ready
         actionInset: actions.visible ? 63 : 0
-        enabled: panel.ready && !panel.busy
+        enabled: panel.ready && !panel.locked
         prefs: model
-        section: panel.history[panel.index] ?? 0
+        section: panel.section
+        route: panel.route
         sections: panel.sections
         canBack: panel.index > 0
         canForward: panel.index < panel.history.length - 1
         onNavigate: i => panel.visit(i)
-        onMoveHistory: dir => panel.index += dir
-        onDismiss: panel.dismiss()
+        onMoveHistory: (dir,keyboard) => panel.moveHistory(dir,keyboard)
+        onDismiss: panel.requestClose()
         onZoom: panel.zoom()
         onArrange: action=>panel.arrange(action)
         onMinimize: panel.minimize()
@@ -128,15 +156,19 @@ FocusScope {
             spacing: 10
             Ink { text: qsTr("Review changes"); font.pixelSize: 18; font.weight: Font.DemiBold; color: model.ink }
             ListView {
-                width: parent.width; height: parent.height-86; spacing: 7; clip: true
+                width: parent.width; height: parent.height-86; spacing: 0; clip: true
                 model: review.visible ? panel.details() : []
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Rectangle {
                     required property var modelData
-                    color: panel.prefs.group; radius: 12; width: ListView.view.width; height: info.height+20
+                    required property int index
+                    color: panel.prefs.group; width: ListView.view.width; height: info.height+20
+                    topLeftRadius: index===0 ? 12 : 0; topRightRadius: topLeftRadius
+                    bottomLeftRadius: index===ListView.view.count-1 ? 12 : 0; bottomRightRadius: bottomLeftRadius
+                    Rectangle { x: 12; width: parent.width-24; height: 1; color: panel.prefs.line; visible: parent.index>0 }
                     Column {
                         id: info; x: 12; y: 10; width: parent.width-24; spacing: 4
-                        Ink { width: parent.width; text: modelData.label; color: panel.prefs.ink; font.weight: Font.DemiBold }
+                        Ink { width: parent.width; text: modelData.label; wrapMode: Text.Wrap; color: panel.prefs.ink; font.weight: Font.DemiBold }
                         Ink { width: parent.width; text: qsTr("Current  %1").arg(modelData.previous); color: panel.prefs.muted; wrapMode: Text.WrapAnywhere }
                         Ink { width: parent.width; text: qsTr("New  %1").arg(modelData.next); color: panel.prefs.ink; wrapMode: Text.WrapAnywhere }
                     }
@@ -183,7 +215,7 @@ FocusScope {
             CoveButton {
                 text: qsTr("Revert")
                 width: 76; height: 28; radius: 14
-                enabled: panel.dirty && !panel.busy
+                enabled: panel.dirty && !panel.locked
                 fill: model.panel
                 onClicked: panel.load(panel.initialValues)
             }
@@ -193,12 +225,51 @@ FocusScope {
                 width: 76; height: 28; radius: 14
                 ink: model.accentText
                 fill: model.accent
-                enabled: panel.dirty && !panel.busy
+                enabled: panel.dirty && !panel.locked
                 onClicked: panel.save(panel.changes())
             }
         }
     }
-    Shortcut { sequence: "Escape"; enabled: !review.visible; onActivated: panel.dismiss() }
-    Shortcut { sequence: "Alt+Left"; enabled: settings.canBack; onActivated: panel.index-- }
-    Shortcut { sequence: "Alt+Right"; enabled: settings.canForward; onActivated: panel.index++ }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !panel.locked && !review.visible && !discard.visible
+        onActivated: {
+            if (settings.clearQuery()) return
+            if (panel.section!==panel.route && panel.index>0) panel.moveHistory(-1,true)
+            else panel.requestClose()
+        }
+    }
+    Connections {
+        target: panel.Window.window
+        function onClosing(event) {
+            if (panel.locked || panel.dirty) {
+                event.accepted=false
+                panel.requestClose()
+            }
+        }
+    }
+    function requestClose() {
+        if (locked) return
+        if (dirty) discard.open()
+        else dismiss()
+    }
+    Popup {
+        id: discard
+        objectName: "discardDialog"
+        width: Math.min(380,panel.width-36); height: 128
+        anchors.centerIn: parent; modal: true; focus: true; padding: 18
+        background: Rectangle { radius: 18; color: model.panel; border.color: model.line }
+        contentItem: Column {
+            spacing: 9
+            Ink { text: qsTr("Discard changes?"); font.pixelSize: 16; font.weight: Font.DemiBold; color: model.ink }
+            Ink { text: qsTr("Your changes haven’t been applied."); color: model.muted }
+            Row {
+                anchors.right: parent.right; spacing: 8
+                CoveButton { objectName: "discard"; text: qsTr("Discard"); fill: model.group; ink: model.dark ? "#ff8178" : "#b42420"; onClicked: { discard.close(); panel.dismiss() } }
+                CoveButton { objectName: "keepEditing"; text: qsTr("Keep Editing"); fill: model.accent; ink: model.accentText; onClicked: discard.close() }
+            }
+        }
+    }
+    Shortcut { sequence: "Alt+Left"; enabled: settings.canBack; onActivated: panel.moveHistory(-1,true) }
+    Shortcut { sequence: "Alt+Right"; enabled: settings.canForward; onActivated: panel.moveHistory(1,true) }
 }

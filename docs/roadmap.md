@@ -1,6 +1,6 @@
-# Cove 0.22 beta readiness
+# Cove 0.23 beta readiness
 
-Public beta for Omarchy 4.6. Use the [test report](testing.md) and [recovery guide](release.md) alongside this checklist. Keep Super+Space on Omarchy.
+Community beta for Omarchy 4.6. Use the [test report](testing.md) and [recovery guide](release.md) alongside this checklist. Keep Super+Space on Omarchy.
 
 | Area | Local evidence | Remaining field checks |
 | --- | --- | --- |

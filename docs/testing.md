@@ -1,5 +1,24 @@
 # Beta test report
 
+## 0.23 Settings checks
+
+Run `bash tests/check.sh` from the project root. Qt tests cover the sidebar, search ranking, compact order, history, draft comparison, accents and close confirmation at 100% and 125%. The isolated Quickshell lab opens every detail page, verifies its title and sidebar selection, checks Back and Menu Bar scroll restoration and simulates a DNS change during blocked navigation. It switches a fake wireless radio on and off and requests a window close while a draft is pending. The visual test verifies that all six wallpaper tiles load and compares the large preview to the expected artwork after every selection. Device commands, the hostname and the General preview use fixtures. Activity Monitor can show actual host usage and must stay private. Use `--capture` to review the images locally.
+
+Run `bash tests/settings-bench.sh` for repeated navigation in a disposable Quickshell window. The optional argument is an extracted runtime directory. The script uses sample data, software rendering and 150 ms motion. It discards five warm-up passes and measures 20 visits per page. Compare sequential runs on the same machine. The next swapped frame can precede device results or a completed transition.
+
+| Median time to the next offscreen frame | 0.23.1 | 0.23.2 |
+| --- | ---: | ---: |
+| Appearance | 66 ms | 8 ms |
+| Menu Bar | 12 ms | 7 ms |
+| Back from About | 7 ms | 6 ms |
+| About | 6 ms | 6 ms |
+| Desktop & Dock | 7 ms | 7 ms |
+| General | 7 ms | 7 ms |
+
+The 95th percentile for Appearance went from 107 ms to 8 ms in these runs. This test measures repeated navigation. It cannot establish physical refresh rate, first launch latency or parity with another operating system. The interaction tests check mouse and keyboard focus separately, and the dark General screenshot is taken after returning from About.
+
+Before recommending Cove, check real display reconfiguration with recovery access, file drags across applications, player identity matching, privileged workflows, service changes and the optional MCP client on a disposable account. Keep the default desktop reachable.
+
 ## 0.22 checks
 
 `bash tests/check.sh` covers the shelf limit, duplicate removal, invalid drops, privacy gate, read-only font check and stale video thumbnails. The private Hyprland lab also needs wl-clipboard. It uses a real test window, records the focus and move requests at the service boundary and exercises Escape after repeated target changes. The Control Center lab stages media and devices and uses its own clipboard. Verify external file drag targets, physical monitors and playback matching separately.
@@ -81,7 +100,9 @@ python3 -B tools/package.py --source
 
 The main suite exercises adapter rollback and conflicts, font checks, QML at 100% and 125%, seven rendered Settings baselines, native validation and offscreen bar previews. Use `bash tests/check.sh --capture` to produce local captures. Compare them before updating tests/baselines. The multi-output test creates two virtual outputs at 100% and 125%. The isolated menu and workspace panels load installed Omarchy components. No user windows, notifications, recordings, Trash or Bluetooth devices are used.
 
-To refresh sample media run `bash tests/dock-smoke.sh --showcase --video` with ImageMagick and FFmpeg. The gallery uses real QML, private fake entries, an illustrative bar and a software-rendered background. The GIF and H.264 demo are silent. Public CI runs portable release checks only. The Omarchy suite requires its own test environment.
+To refresh the desktop and Settings demos run `bash tests/dock-smoke.sh --showcase --video` with the Sway lab dependencies, Python Cairo, FFmpeg and ffprobe. Omit `--video` for the two desktop stills. The gallery renders the Dock, Control Center and Settings from QML in a disposable session. It supplies sample devices, hardware, appointments and apps. No microphone, live clipboard or desktop capture is used.
+
+The exporter waits for each QML layer before advancing. It composites the layers, pointer, window shadows and transitions on a fixed timeline. Each silent H.264 video contains 600 frames at 60 fps. The looping GIFs use a separate 20 ms clock. Each README animation has 500 frames. The marketplace reads preview.gif at the repository root, a six-second, 800 × 450 loop with 300 frames. preview.jpg provides a static alternative. Use `--showcase --listing` to refresh only the stills and the marketplace loop after rendering the videos. Check the Dock sweep, Activity slide, About navigation, wallpaper preview and Apply sequence after changes. These clips cannot measure desktop performance. Public CI runs portable checks only.
 
 ## Open hardware checks before a wider release
 
@@ -97,9 +118,3 @@ Use a separate test installation with disposable data and consent. Record Omarch
 | Compatibility | Third-party widgets and tray menus, alternate browser, terminal and file manager, Flatpak and Electron text, custom shortcuts and non-English labels. |
 
 Keep issues focused on one reproducible interaction. Never attach live.json, shell configuration, network data, window titles, full logs or private media.
-
-## Settings coverage in 0.22
-
-Run `python3 -B tests/test_desktop.py` for the portable settings tests. They cover action exclusion, stale choices, DNS readback, changing display modes, CPU deltas, agent output and favorites. The two-scale tests navigate all 46 indexes and open the change preview. The private Settings renderer visits the Omarchy directory, Activity Monitor and a simulated Default Apps page. Only the directory from that group is used in the public gallery. The Activity Monitor may include local process names and must stay private. The installed Omarchy 4.6.3 menu supplied 80 groups in this lab. Counts depend on the host.
-
-Before recommending to other users, check real display reconfiguration with recovery access, file drags across applications, player identity matching, privileged workflows, service changes and the optional MCP client on a disposable account. Keep the default desktop reachable.

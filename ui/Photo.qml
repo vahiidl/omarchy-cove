@@ -12,6 +12,8 @@ Canvas {
         if (loaded.toString()) unloadImage(loaded)
         loaded = source
         loadImage(loaded, Qt.size(720,405))
+        // Cache hits can complete synchronously without another imageLoaded.
+        if (isImageLoaded(loaded)) requestPaint()
     }
     onSourceChanged: if (available) updateSource()
     onAvailableChanged: if (available) updateSource()

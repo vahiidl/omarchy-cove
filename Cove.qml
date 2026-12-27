@@ -118,7 +118,12 @@ BarWidget {
         panel = 0
         showWindows = false
         const owner = settingsOwner()
-        owner.opened = false
+        if (!owner.locked) owner.requestSettingsClose()
+        else owner.opened = false
+    }
+    function requestSettingsClose() {
+        if (windowLoader.item) windowLoader.item.requestClose()
+        else opened=false
     }
     function open() {
         const owner = settingsOwner()
@@ -785,6 +790,7 @@ BarWidget {
                 }
                 for (const command of Windows.commands(client,action,screen)) Hyprland.dispatch(command)
             }
+            function requestClose() { settingsPanel.requestClose() }
             function visitPending() {
                 if (root.pendingSection < 0) return
                 settingsPanel.visit(root.pendingSection)
@@ -807,14 +813,14 @@ BarWidget {
                 prefs.devicePage: Component {
                     Devices {
                         prefs: settingsPanel.prefs
-                        section: settingsPanel.history[settingsPanel.index] ?? 0
-                        onVisit: index=>settingsPanel.visit(index)
+                        section: settingsPanel.route
+                        onNavigate: id=>settingsPanel.visit(id)
                         pendingChanges: settingsPanel.dirty
                         onProfile: (verb,data)=>adapter.execute(verb,data)
                     }
                 }
                 busy: adapter.running && ready
-                onDismiss: if (!busy) root.opened = false
+                onDismiss: if (!locked) root.opened = false
                 onZoom: win.operate("zoom")
                 onArrange: action=>win.operate(action)
                 onMinimize: win.operate("minimize")

@@ -72,7 +72,7 @@ Column {
                         radius: 5
                         color: "#3289ce"
                         clip: true
-                        Image { anchors.fill: parent; source: "../assets/lake.png"; sourceSize.width: 180; fillMode: Image.PreserveAspectCrop }
+                        Image { anchors.fill: parent; source: "../assets/previews/lake.jpg"; sourceSize.width: 180; fillMode: Image.PreserveAspectCrop }
                         Rectangle { anchors.fill: parent; color: "#73297ee9" }
                         Repeater {
                             model: scheme.index === 2 ? 2 : 1
@@ -131,7 +131,7 @@ Column {
             Photo {
                 width: parent.width
                 height: 141
-                source: typeof page.prefs.wallpaper==="string" ? "../assets/lake.png" : page.prefs.image
+                source: typeof page.prefs.wallpaper==="string" ? "../assets/previews/lake.jpg" : page.prefs.preview
                 radius: 15
                 roundBottom: false
             }
@@ -244,8 +244,11 @@ Column {
                     radius: width / 2
                     fill: modelData
                     Accessible.name: index ? page.prefs.names[index] : qsTr("Multicolor")
-                    Accessible.checked: page.prefs.accentIndex === index
-                    onClicked: page.prefs.accentIndex = index
+                    Accessible.checked: !page.prefs.studio.accent && page.prefs.accentIndex === index
+                    onClicked: {
+                        if (page.prefs.studio.accent) page.prefs.customize("accent","")
+                        page.prefs.accentIndex = index
+                    }
                     Canvas {
                         visible: swatch.index === 0
                         anchors.fill: parent
@@ -330,7 +333,7 @@ Column {
         Image {
             anchors.fill: parent; fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(900,510); asynchronous: true
-            source: page.prefs.image.toString().match(/\.(png|jpe?g|bmp|webp|gif)$/i) ? page.prefs.image : ""
+            source: page.prefs.preview.toString().match(/\.(png|jpe?g|bmp|webp|gif)$/i) ? page.prefs.preview : ""
         }
         Rectangle {
             width: parent.width; height: 25; color: Qt.alpha(page.prefs.panel,.72)

@@ -63,11 +63,11 @@ def read(path):
         return ""
 
 
-def query(*args):
+def query(*args, failure=""):
     try:
         return subprocess.run(args,capture_output=True,text=True,timeout=4,check=True).stdout.strip()
     except (OSError,ValueError,subprocess.SubprocessError):
-        return ""
+        return failure
 
 
 def parsed(*args):
@@ -103,40 +103,59 @@ def option(title,key,value,choices):
     return dict(title=title,key=key,value=value or "Unavailable",choices=choices)
 
 
-def controls(page):
+def mime_apps(types):
+    """Scan each desktop registry once per refresh, including user handlers."""
+    apps={mime:set() for mime in types}
+    if not apps: return apps
+    for base in (HOME/".local/share/applications",Path("/usr/local/share/applications"),Path("/usr/share/applications")):
+        for line in read(base/"mimeinfo.cache").splitlines():
+            mime,_,names=line.partition("=")
+            if mime in apps:
+                apps[mime].update(x for x in names.split(";") if re.fullmatch(r"[\w.+-]+\.desktop",x) and (base/x).is_file())
+    return apps
+
+
+def controls(page,requested=None,*,user_units=None):
+    # Preflight reads only the target. A full, fresh read follows the write.
     rows=[]
     for key,(title,values) in DEFAULTS.items():
         if page!=("agents" if key=="agent" else "defaults"): continue
-        value=query("omarchy-default-"+key)
-        if key=="editor" and value=="subl": value="sublime_text"
-        binaries={"chrome":"google-chrome-stable","brave-origin":"brave-origin","brave":"brave-browser",
-                  "edge":"microsoft-edge-stable","zen":"zen-browser","sublime_text":"subl","helix":"hx"}
+        if requested is not None and requested!=key: continue
+        value=query("omarchy-default-"+key,failure=None)
+        if key=="editor": value={"subl":"sublime_text","zeditor":"zed"}.get(value,value)
+        # A successful empty result is a supported first-time choice. A failed
+        # read stays unavailable and must never be treated as an unset value.
+        if value=="": value="Not set"
+        binaries={"chrome":"google-chrome-stable","edge":"microsoft-edge-stable","zen":"zen-browser",
+                  "sublime_text":"subl","zed":"zeditor"}
         choices=[name for name in values.split() if shutil.which(binaries.get(name,name))]
         rows.append(option(title,key,value,choices))
     if page=="defaults":
+        apps=mime_apps(m for m in MIMES.values() if requested is None or requested==m)
         for label,mime in MIMES.items():
-            apps=set()
-            for base in (HOME/".local/share/applications",Path("/usr/local/share/applications"),Path("/usr/share/applications")):
-                for line in read(base/"mimeinfo.cache").splitlines():
-                    if line.startswith(mime+"="):
-                        apps.update(x for x in line.split("=",1)[1].split(";") if re.fullmatch(r"[\w.+-]+\.desktop",x) and (base/x).is_file())
-            rows.append(option(label,mime,query("xdg-mime","query","default",mime),sorted(apps)))
+            if mime not in apps: continue
+            value=query("xdg-mime","query","default",mime,failure=None)
+            rows.append(option(label,mime,"Not set" if value=="" else value,sorted(apps[mime])))
     if page=="style":
         for key,title in [("font","Monospace font"),("icons","Application icons")]:
+            if requested is not None and requested!=key: continue
             choices=[s for s in query("omarchy-"+key+"-list").splitlines() if s and not s.startswith("-")]
             rows.append(option(title,key,query("omarchy-"+key+"-current"),choices))
     if page in ("tweaks","idle"):
         for key,(label,name,invert) in FLAGS.items():
+            if requested is not None and requested!=key: continue
             if (page=="idle") != (key in ("screensaver","suspend")): continue
             if shutil.which("omarchy-toggle-"+key):
                 state=(STATE/"toggles"/name).is_file() != invert
                 rows.append(option(label,key,"On" if state else "Off",["On","Off"]))
-        if page=="idle":
+        if page=="idle" and requested in (None,"limit"):
             state=query("omarchy-battery-limit","status")
             if state in ("on","off"): rows.append(option("Battery charge limit","limit",state,["on","off"]))
     if page=="services":
-        for unit in parsed("systemctl","--user","list-units","--type=service","--all","--output=json"):
+        if user_units is None: user_units=services("--user")
+        for unit in user_units:
             name=unit["unit"]
+            if requested is not None and requested!="service:"+name: continue
             state=unit["active"]
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service",name): continue
             # Only user-owned units in the personal directory get start/stop controls.
@@ -151,6 +170,7 @@ def controls(page):
             if not re.fullmatch(r"[\w.-]+",name) or name.startswith("-"): continue
             modes=[m.removesuffix("Hz") for m in item.get("availableModes",[]) if re.fullmatch(r"\d+x\d+@[\d.]+Hz",m)]
             for kind,title,choices in [("resolution","Resolution",modes),("rotate","Rotation",["0","90","180","270"]),("scaling","Scale",["1","1.25","1.5","1.6","2","3","4"])]:
+                if requested is not None and requested!=kind+":"+name: continue
                 value=query("omarchy-hyprland-monitor-"+kind,"--monitor",name)
                 if kind=="resolution" and value and item.get("refreshRate"):
                     value=next((mode for mode in choices if mode.startswith(value+"@") and
@@ -159,15 +179,24 @@ def controls(page):
     return rows
 
 
+def services(*flags):
+    return parsed("systemctl",*flags,"list-units","--type=service","--all","--output=json")
+
+
 def apply(page,key,previous,value):
     folder=STATE/"cove"
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     with (folder/"lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        current=next((r for r in controls(page) if r["key"]==key),None)
+        current=next((r for r in controls(page,key) if r["key"]==key),None)
         if not current or previous!=current["value"]: raise ValueError("This value has changed. Refresh and review it.")
         if value not in current["choices"] or value==previous: raise ValueError("Choose an available value.")
-        if key=="agent": args=["omarchy-default-agent","--select",value]
+        if key=="agent":
+            # PATH may contain account wrappers. Omarchy's --select can launch
+            # an installer unless its own installation check succeeds first.
+            if query("omarchy-default-agent","--installed",value,failure=None) is None:
+                raise ValueError("This agent is not installed. Check the selection in Omarchy.")
+            args=["omarchy-default-agent","--select",value]
         elif key in DEFAULTS: args=["omarchy-default-"+key,value]
         elif key in FLAGS: args=["omarchy-toggle-"+key]
         elif key in MIMES.values(): args=["xdg-mime","default",value,key]
@@ -180,8 +209,10 @@ def apply(page,key,previous,value):
             args=["omarchy-hyprland-monitor-"+kind,"--monitor",name,value]
         else: raise ValueError("Unsupported choice.")
         subprocess.run(args,check=True,timeout=25,capture_output=True,stdin=subprocess.DEVNULL)
-        actual=next((r["value"] for r in controls(page) if r["key"]==key),None)
+        checked=controls(page)
+        actual=next((r["value"] for r in checked if r["key"]==key),None)
         if actual!=value: raise ValueError("The desktop reported a different value. Refresh to check it.")
+        return checked
 
 
 def metrics():
@@ -227,8 +258,21 @@ def monitor(prev,now,detail):
     return rows
 
 
-def snapshot(page):
-    rows=controls(page)
+def recent_upgrades(path):
+    # A long-lived pacman log can be many megabytes. Only inspect recent lines.
+    try:
+        with path.open("rb") as stream:
+            end=stream.seek(0,os.SEEK_END)
+            stream.seek(max(0,end-128*1024))
+            lines=stream.read(128*1024).decode(errors="replace").splitlines()
+    except OSError:
+        return []
+    return [line for line in reversed(lines[-200:]) if " upgraded omarchy (" in line]
+
+
+def snapshot(page,checked=None,*,include_routes=True):
+    user_units=services("--user") if page=="services" else None
+    rows=controls(page,user_units=user_units) if checked is None else list(checked)
     def add(title,value,group="Current settings",**attrs):
         rows.append(dict(title=title,value=str(value or "Unavailable")[:400],group=group,**attrs))
     if page in ("home","system"):
@@ -239,9 +283,8 @@ def snapshot(page):
         if page=="system":
             for key in ("XDG_SESSION_TYPE","XDG_CURRENT_DESKTOP","LANG","SHELL"):
                 add(key,os.environ.get(key),"Environment")
-            for line in read(Path("/var/log/pacman.log")).splitlines()[-200:][::-1]:
-                if " upgraded omarchy (" in line:
-                    add(line[1:11],line.split(" upgraded ")[-1],"Omarchy update history")
+            for line in recent_upgrades(Path("/var/log/pacman.log")):
+                add(line[1:11],line.split(" upgraded ")[-1],"Omarchy update history")
     if page=="health":
         add("User font index",font_health.inspect(Path(os.environ.get("XDG_CACHE_HOME") or HOME/".cache")/"fontconfig")["status"])
         errors=query("hyprctl","-j","configerrors")
@@ -304,9 +347,6 @@ def snapshot(page):
                 for hook in sorted(f.glob("*")):
                     if hook.is_file() and not hook.is_symlink(): add(hook.name,"Sample" if hook.name.endswith(".sample") else "Configured",f.name,edit=str(hook))
         if folder.is_dir(): add("Show in Files","~/.config/"+str(folder.relative_to(CONFIG)),target=str(folder))
-        if page=="startup":
-            for i,line in enumerate(read(CONFIG/"hypr/autostart.lua").splitlines()):
-                if line.strip() and not line.strip().startswith("--"): add("Line "+str(i+1),"Configured","Hyprland startup")
     if page=="software":
         for name,args in [("Installed",["-Qq"]),("Explicit installs",["-Qeq"]),("Foreign packages",["-Qmq"])]:
             packages=query("pacman",*args)
@@ -323,9 +363,10 @@ def snapshot(page):
         add("Kernel lockdown",read(SYS/"kernel/security/lockdown"))
         add("Session",os.environ.get("XDG_SESSION_TYPE"))
     if page=="services":
-        for label,flags in (("User",["--user"]),("System",[])):
-            for s in parsed("systemctl",*flags,"list-units","--type=service","--all","--output=json"):
-                if label=="User" and any(r.get("key")=="service:"+s["unit"] for r in rows): continue
+        editable={r["key"] for r in rows}
+        for label,units in (("User",user_units),("System",services())):
+            for s in units:
+                if label=="User" and "service:"+s["unit"] in editable: continue
                 add(s["unit"].removesuffix(".service"),s["sub"],label+" services")
     if page=="plugins":
         for item in parsed("omarchy-plugin-list","--json"):
@@ -347,7 +388,7 @@ def snapshot(page):
         if key in EDITORS:
             label,path=EDITORS[key]
             if (CONFIG/path).is_file(): add(label,"~/.config/"+path,"Open in editor",edit=str(CONFIG/path))
-    if page in ROUTES or page=="directory":
+    if page=="directory" or (include_routes and page in ROUTES):
         index=catalog()
         for key in ROUTES.get(page,index):
             if key in index:
@@ -359,9 +400,8 @@ def snapshot(page):
 
 def main(args):
     page,*change=args
-    if change:
-        apply(page,*change)
-    static=snapshot(page)
+    checked=apply(page,*change) if change else None
+    static=snapshot(page,checked,include_routes=False)
     prev=None
     warmup=True
     while True:

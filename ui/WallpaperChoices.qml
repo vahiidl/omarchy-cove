@@ -9,6 +9,7 @@ Column {
     property url externalPreview: ""
     property bool pending: false
     readonly property bool external: typeof prefs.wallpaper === "string"
+    function preview(index) { return Qt.resolvedUrl("../assets/previews/"+prefs.pictures[index]+".jpg") }
     spacing: 15
 
     Row {
@@ -16,7 +17,7 @@ Column {
         spacing: 12
         Item {
             width: Math.round(gallery.width*0.34); height: Math.round(width*0.625)
-            Photo { anchors.fill: parent; radius: 8; visible: !gallery.external; source: visible ? gallery.prefs.image : "../assets/gold.png" }
+            Photo { anchors.fill: parent; radius: 8; visible: !gallery.external; source: gallery.preview(gallery.external ? 0 : gallery.prefs.wallpaper) }
             Image {
                 anchors.fill: parent
                 visible: gallery.external
@@ -72,7 +73,7 @@ Column {
                             Photo {
                                 id: photo
                                 width: parent.width; height: parent.height-24; radius: 7
-                                source: "../assets/"+gallery.prefs.pictures[tile.modelData === 5 ? 3 : tile.modelData]+".png"
+                                source: gallery.preview(tile.modelData===5 ? 3 : tile.modelData)
                             }
                             Loader {
                                 active: tile.modelData === 5
@@ -83,7 +84,7 @@ Column {
                                     Photo {
                                         anchors.right: parent.right
                                         width: photo.width; height: photo.height; radius: 7
-                                        source: "../assets/arc-dark.png"
+                                        source: gallery.preview(4)
                                     }
                                 }
                             }

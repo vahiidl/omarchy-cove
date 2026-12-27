@@ -1,5 +1,27 @@
 # Changes
 
+## 0.23.2 · Faster Settings navigation
+
+- Refresh the desktop and Settings demos with two silent 60 fps videos and looping previews.
+- Return with the mouse without highlighting a row. Keyboard navigation still reveals focus.
+- Reuse Appearance, Desktop & Dock, Menu Bar and machine information within a Settings window. Keep dynamic readers tied to their page.
+- Use small artwork for previews, create only the control a row needs and start loading detail data on the next event loop turn.
+
+## 0.23.1 · Settings navigation and wallpaper previews
+
+- Open detail pages within each sidebar section. Back and Forward restore your place. Keep drafts when moving between pages.
+- Align Network rows, join related values with a separator and use one drawn arrow for pickers.
+- Repaint the wallpaper preview when an image is already cached and show existing video posters.
+- Cancel pending device initialization when leaving a page.
+
+## 0.23.0 · System Settings
+
+- Group controls under 20 sidebar sections. Expand related settings in place and use the same order in compact windows. Retire the shortcut grids, menu directory, Overview, Favorites and Customize.
+- Remember expanded rows across Back and Forward. Resolve exact names before keyword matches. Ask before discarding Cove drafts through the red button or Escape.
+- Filter icons and move any result to either end of the full menu bar. Load small preset previews, hide disabled widget choices and show named values in Review.
+- Consolidate status visibility and DNS choices. Honor preset accents after a custom color and label Do Not Disturb consistently.
+- Load only the selected controls, limit large result lists, and check native changes before leaving a section. Preserve older preference files and the native Super+Space menu.
+
 ## 0.22.0 · System Settings, Activity and window previews
 
 - Add 28 Settings destinations including the live activity monitor, defaults, hardware, software, display modes and a searchable index of installed Omarchy groups.

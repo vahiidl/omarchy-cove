@@ -4,7 +4,7 @@
 export OMARCHY_PATH=/usr/share/omarchy
 mkdir -p "$HOME/native/plugin"
 ln -s "$OMARCHY_PATH"/shell/{Commons,Ui,services,plugins} "$HOME/native/"
-cp -r ui icons assets i18n Cove.qml Studio.qml Devices.qml SystemHub.qml desktop_settings.py StatusIcons.qml FileStack.qml Wallpapers.qml PanelHost.qml GlassPanel.qml BlurState.qml CaptureState.qml ControlCenter.qml "$HOME/native/plugin/"
+cp -r ui icons assets i18n Cove.qml Studio.qml Devices.qml DeviceControls.qml SystemHub.qml desktop_settings.py StatusIcons.qml FileStack.qml Wallpapers.qml PanelHost.qml GlassPanel.qml BlurState.qml CaptureState.qml ControlCenter.qml "$HOME/native/plugin/"
 for command in omarchy-network-wifi omarchy-brightness-display; do cp "$HOME/bin/omarchy-shell" "$HOME/bin/$command"; done
 printf '#!/bin/sh\necho "MIN $1" >>"$HOME/calls"\n' > "$HOME/bin/omarchy-hyprland-window-minimize"
 cat > "$HOME/bin/omarchy-capture-screenrecording" <<'STUB'

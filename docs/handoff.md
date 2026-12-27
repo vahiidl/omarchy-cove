@@ -1,5 +1,17 @@
 # Engineering handoff
 
+## 0.23.2 Demo capture
+
+Follow [the test report](testing.md) for the isolated gallery. tools/Showcase.qml exports real QML layers and button positions. tools/record.py uses those positions on the two timelines. Change sample device data in tests/showcase.sh only. Keep the gallery disconnected from real services and check both silent videos and animated previews before updating the README.
+
+## 0.23.2 Responsiveness
+
+Use `bash tests/settings-bench.sh` for repeated navigation, or pass an extracted runtime folder to measure another build. Run one at a time. Follow [Settings ownership](live.md#settings-ownership) before retaining a view. Keep the primary wallpaper at full resolution and bind Settings previews to prefs.preview. The dark General capture exercises About and Back. Test keyboard and pointer history separately.
+
+## 0.23 System Settings
+
+Use [Settings ownership](live.md#settings-ownership) and [the page map](settings.md). Keep a single sidebar owner for each detail page. Adding a local editor should never add a second sidebar entry. Exercise the fake DNS write and all detail links and Back navigation with `bash tests/check.sh`. Compare the staged General view and compact picker before updating baselines. Recovery and removal steps are in [release.md](release.md#recovery).
+
 See [live mode](live.md) for current ownership and recovery. Confirm the workspace, application and settings instances, the cove global shortcuts and the absence of the cove-today layer after upgrading. The demo captures below are historical.
 
 ## 0.22 System Settings

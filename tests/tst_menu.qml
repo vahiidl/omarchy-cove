@@ -40,7 +40,18 @@ Item {
             verify(!preferences.settingsIcon)
             editor.choose("c:settings","pinned")
             verify(preferences.settingsIcon)
-            mouseClick(findChild(editor,"t:Orca-last"))
+            const filter=findChild(editor,"iconSearch")
+            filter.text="missing app"
+            compare(editor.matches.length,0)
+            filter.text="ORCA"
+            compare(editor.matches,["t:Orca"])
+            wait(24)
+            mouseClick(findChild(editor,"t:Orca-move"))
+            const menu=findChild(editor,"moveMenu")
+            tryVerify(()=>menu.visible)
+            mouseClick(menu.itemAt(3))
+            tryVerify(()=>!menu.visible)
+            filter.clear()
             compare(editor.keys[initial.length-1],"t:Orca")
             preferences.trayItems=[]
             verify(editor.keys.includes("t:Steam"))

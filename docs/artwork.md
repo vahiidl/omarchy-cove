@@ -11,4 +11,14 @@ The following two JPEGs are distributed unchanged, with their own [CC BY-SA 3.0 
 
 Arc Light, Arc Dark, Gold, Lake, Coast and Prism are original procedural illustrations rendered at 3840 × 2160. The source in `tools/art/wallpapers.mjs` draws vector curves and seeded landscapes. From the source tree, run `node tools/art/wallpapers.mjs` with librsvg available to regenerate the PNGs. The generator replaces the six source images. Review the results before packaging. The original wave logo, launcher art, status glyphs and illustrations share the project’s [0BSD license](../LICENSE).
 
-The preview and demo show a staged session with Cove UI and artificial entries. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.
+The desktop and Settings videos and their animated previews show a staged session with Cove UI and artificial entries. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.
+
+## Wallpaper previews
+
+The five JPEGs under `assets/previews` are small copies of Arc Light, Arc Dark, Gold, Lake and Coast. WallpaperChoices.qml uses them for the preset grid. Applying an image still uses the original 4K PNG. Regenerate them from the project root after changing those originals.
+
+```bash
+for name in arc-light arc-dark gold lake coast; do
+    magick "assets/$name.png" -thumbnail 512x288 -strip -quality 91 "assets/previews/$name.jpg"
+done
+```

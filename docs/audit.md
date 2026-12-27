@@ -1,8 +1,12 @@
 # Golden Gate visual audit
 
+## 0.23 System Settings
+
+Compared the 752 × 720 offscreen window with the [Golden Gate General reference](https://media.512pixels.net/downloads/macos-screenshots/27/27-Golden-Gate-Settings-General.png). The 226 px sidebar groups related sections with 12 px gaps. General uses 45 px rows, 22 px glyphs, inset dividers and a computer preview. It keeps details inline and omits the Apple account and services. The second pass fixed controls opening below the fold, low compact picker contrast, duplicate icon choices and empty profile actions. [General](../media/general.png) uses staged computer data. Fonts, icons and hardware differ from macOS.
+
 ## 0.22 beta
 
-Reviewed the private Settings directory, resource graphs, sample app choices, Control Center, Sound and Activity pages. Fixed navigation retaining a previous tab and the sidebar failing to reveal the active page. The gallery uses original wallpaper, status art and staged data. Compare the [Settings directory](../media/directory.png) and [glass panels](../media/controls.png).
+Reviewed the private Settings directory, resource graphs, sample app choices, Control Center, Sound and Activity pages. Fixed navigation retaining a previous tab and the sidebar failing to reveal the active page. The gallery uses original wallpaper, status art and staged data. See the [glass panels](../media/controls.png).
 
 ## 0.18 beta
 

@@ -7,25 +7,43 @@ Rectangle {
     id: settings
     required property Preferences prefs
     required property int section
+    property int route: section
+    readonly property real scrollPosition: scroller.contentY
     property int actionInset: 0
+    property bool initialized: true
     required property var sections
     required property bool canBack
     required property bool canForward
     signal navigate(int index)
-    signal moveHistory(int direction)
+    signal moveHistory(int direction, bool keyboard)
     signal dismiss()
     signal minimize()
     signal zoom()
     signal arrange(string action)
     signal dragged(real dx, real dy)
-    readonly property bool compact: width < 610 || height < 355
+    readonly property bool compact: width < (prefs.live ? 665 : 610) || height < 355
     readonly property int side: compact ? 0 : Math.min(226, width - 465)
+    readonly property var deviceView: devices.item
+    readonly property bool writing: !!deviceView?.writing
+    readonly property var order: prefs.live ? Hubs.owners : sections.map((_,i)=>i)
+    readonly property var hits: prefs.live ? Hubs.results(search.text,sections,prefs.controls) :
+        order.filter(i=>sections[i].toLowerCase().includes(search.text.toLowerCase().trim()))
+    function clearQuery() {
+        if (!search.text) return false
+        search.clear()
+        return true
+    }
+    function choose(route) {
+        search.clear()
+        navigate(route)
+        Qt.callLater(revealPage)
+    }
     color: prefs.panel
     radius: settings.prefs.live ? 0 : 19
 
     Shortcut {
         sequence: "Ctrl+/"; enabled: settings.prefs.live
-        onActivated: settings.navigate(9)
+        onActivated: settings.choose(9)
     }
     // Keep clicks on blank areas inside the window away from the desktop.
     MouseArea { anchors.fill: parent }
@@ -70,24 +88,12 @@ Rectangle {
             placeholderText: qsTr("Search")
             placeholderTextColor: settings.prefs.muted
             onTextChanged: { pages.contentY=0; if (!text) Qt.callLater(settings.revealPage) }
-            onAccepted: {
-                const index = settings.sections.findIndex(name => matches(name))
-                if (index >= 0) {
-                    settings.navigate(index)
-                    clear()
-                }
+            onAccepted: if (settings.hits.length) settings.choose(settings.hits[0])
+            Keys.onEscapePressed: event=>{
+                event.accepted=!!text
+                if (text) clear()
             }
-            function matches(name) {
-                const term = text.toLowerCase().trim()
-                const i = settings.sections.indexOf(name)
-                return name.toLowerCase().includes(term) || (settings.prefs.live &&
-                    (Hubs.matches(i,term) || settings.prefs.controls.some(r => r.page === i && r.title.toLowerCase().includes(term)) ||
-                    (["accent colors dark light glass","autohide position","clock seconds tray date 24-hour battery percentage status icons search wi-fi bluetooth sound display","background arc dark light follow appearance",
-                     "scroll speed","tap drag scroll","tiling floating layout gaps corners borders shadows",
-                     "about system themes","opacity motion dimming","shortcuts keybindings repeat","network ethernet dns wireless",
-                     "devices","brightness night light","volume microphone","focus do not disturb","power battery lock idle sleep screen saver stay awake"][i] || "").includes(term)))
-
-            }
+            Keys.onDownPressed: if (pageChoices.count) pageChoices.itemAt(0).forceActiveFocus()
             background: Rectangle {
                 radius: 15
                 color: settings.prefs.dark ? "#404044" : "#f1f1f2"
@@ -121,29 +127,36 @@ Rectangle {
                 width: parent.width
             Repeater {
                 id: pageChoices
-                model: settings.prefs.live && settings.sections.length>18 ? [18,21,10,11,29,15,7,8,0,16,1,12,2,6,3,14,13,9,4,5,17,19,20,22,23,24,25,26,27,28,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45] : settings.sections.map((_,i)=>i)
+                model: settings.prefs.live ? settings.hits : settings.order
                 CoveButton {
                     id: entry
                     required property int modelData
-                    readonly property int index: modelData
-                    readonly property string title: settings.sections[index]
-                    readonly property bool selected: settings.section === index
-                    objectName: "page" + index
-                    visible: search.matches(title)
+                    required property int index
+                    readonly property int route: modelData
+                    readonly property bool child: settings.prefs.live && !settings.order.includes(route)
+                    readonly property int gap: settings.prefs.live && !search.text.trim() && index>0 && Hubs.groups.some(g=>g[0]===route) ? 12 : 0
+                    readonly property string title: settings.sections[route]
+                    readonly property bool selected: child ? settings.route===route : settings.section===route
+                    objectName: "page" + route
+                    visible: settings.prefs.live || settings.hits.includes(route)
                     width: parent.width
-                    height: 32
+                    height: (child ? 43 : 31)+gap
+                    topInset: gap
                     radius: 8
                     fill: selected ? settings.prefs.accent : "transparent"
                     Accessible.name: title
                     Accessible.checked: selected
-                    onClicked: settings.navigate(index)
-                    Tile { visible: entry.index < 7; x: 8; y: 6; width: 20; height: 20; prefs: settings.prefs; kind: entry.index >= 6 ? 8 : entry.index }
+                    onClicked: settings.choose(route)
+                    Keys.onDownPressed: if (index+1<pageChoices.count) pageChoices.itemAt(index+1).forceActiveFocus()
+                    Keys.onUpPressed: if (index) pageChoices.itemAt(index-1).forceActiveFocus(); else search.forceActiveFocus()
+                    onActiveFocusChanged: if (activeFocus) settings.revealRow(this)
+                    Tile { visible: entry.route < 7; x: 8; y: entry.gap+(entry.child ? 11 : 5); width: 20; height: 20; prefs: settings.prefs; kind: entry.route >= 6 ? 8 : entry.route }
                     Rectangle {
                         id: deviceTile
-                        visible: entry.index >= 7
-                        x: 8; y: 6; width: 20; height: 20; radius: 5
-                        color: Hubs.meta(entry.index)?.[3] || ["#848592","#1988ff","#747881","#1682fc","#2286fb","#15a2e3","#f24b61","#ed3e48","#37bb56","#615be5","#387fca"][entry.index-7] || "transparent"
-                        readonly property string mark: ["settings","","","wifi","bluetooth","display","sound","","battery"][entry.index-7] || ""
+                        visible: entry.route >= 7
+                        x: 8; y: entry.gap+(entry.child ? 11 : 5); width: 20; height: 20; radius: 5
+                        color: Hubs.meta(entry.route)?.[3] || ["#848592","#1988ff","#747881","#1682fc","#2286fb","#15a2e3","#f24b61","#ed3e48","#37bb56","#615be5","#387fca"][entry.route-7] || "transparent"
+                        readonly property string mark: ["settings","","","wifi","bluetooth","display","sound","","battery"][entry.route-7] || ""
                         Loader {
                             active: !!parent.mark
                             anchors.centerIn: parent
@@ -155,16 +168,24 @@ Rectangle {
                         Ink {
                             visible: !parent.mark
                             anchors.centerIn: parent; color: "white"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12
-                            text: Hubs.meta(entry.index)?.[2] || ({16:"\uf1de",17:"\uf201",8:"\uf29a",9:"\uf11c",14:"\uf0f3"})[entry.index] || ""
+                            text: Hubs.meta(entry.route)?.[2] || ({16:"\uf1de",17:"\uf201",8:"\uf29a",9:"\uf11c",14:"\uf0f3"})[entry.route] || ""
                         }
                     }
                     Ink {
                         x: 35
-                        height: parent.height
+                        y: entry.gap+(entry.child ? 4 : 0)
+                        height: entry.child ? 18 : 31
                         width: parent.width - 39
                         text: entry.title
                         color: entry.selected ? settings.prefs.accentText : settings.prefs.ink
                         font.weight: entry.selected ? Font.DemiBold : Font.Medium
+                    }
+                    Ink {
+                        visible: entry.child
+                        x: 35; y: 22; height: 16; width: parent.width-39
+                        font.pixelSize: 11
+                        text: entry.child ? settings.sections[Hubs.owner(entry.route)] : ""
+                        color: entry.selected ? settings.prefs.accentText : settings.prefs.muted
                     }
                 }
             }
@@ -172,7 +193,7 @@ Rectangle {
                 x: 8
                 text: qsTr("No results")
                 color: settings.prefs.muted
-                visible: !settings.sections.some(name => search.matches(name))
+                visible: !settings.hits.length
             }
         }
         }
@@ -287,11 +308,13 @@ Rectangle {
                         radius: 18
                         Accessible.name: modelData
                         enabled: index ? settings.canForward : settings.canBack
-                        onClicked: settings.moveHistory(index ? 1 : -1)
-                        contentItem: Ink {
-                            text: historyButton.index ? "›" : "‹"
-                            font.pixelSize: 25
-                            horizontalAlignment: Text.AlignHCenter
+                        onClicked: settings.moveHistory(index ? 1 : -1,visualFocus)
+                        contentItem: Item {
+                            Chevron {
+                                anchors.rightMargin: (parent.width-width)/2
+                                ink: settings.prefs.ink; span: 12; weight: 1.7
+                                rotation: historyButton.index ? -90 : 90
+                            }
                         }
                     }
                 }
@@ -303,28 +326,29 @@ Rectangle {
             height: 50
             font.pixelSize: 15
             font.weight: Font.DemiBold
-            text: settings.sections[settings.section]
-        }
-        CoveButton {
-            visible: !settings.compact && settings.prefs.live && settings.section!==21
-            anchors.right: parent.right; anchors.rightMargin: 15; y: 9
-            property var saved: settings.prefs.studio.favorites || []
-            readonly property bool marked: saved.includes(settings.section)
-            text: marked ? "★" : "☆"; height: 32; width: 36; radius: 16
-            fill: settings.prefs.group; ink: marked ? "#e59a18" : settings.prefs.muted
-            Accessible.name: marked ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
-            onClicked: settings.prefs.customize("favorites",marked ? saved.filter(i=>i!==settings.section) : saved.concat(settings.section))
+            objectName: "pageTitle"
+            width: parent.width-x-16
+            text: settings.sections[settings.route]
         }
         ComboBox {
             visible: settings.compact
+            id: compactPicker
             objectName: "compactPage"
+            leftPadding: 13; rightPadding: 32
+            background: Rectangle {
+                radius: 11; color: settings.prefs.group
+                border.color: compactPicker.visualFocus ? settings.prefs.accent : settings.prefs.line
+            }
+            contentItem: Ink { text: compactPicker.displayText; font.weight: Font.DemiBold; color: settings.prefs.ink }
+            displayText: settings.sections[settings.route]
+            indicator: Chevron { ink: settings.prefs.muted; anchors.rightMargin: 9 }
             x: 174
             y: 10
             width: parent.width - x - 15
             height: 30
-            model: settings.sections
-            currentIndex: settings.section
-            onActivated: index => settings.navigate(index)
+            model: settings.order.map(i=>settings.sections[i])
+            currentIndex: settings.order.indexOf(settings.section)
+            onActivated: index => settings.choose(settings.order[index])
             Accessible.name: qsTr("Settings page")
         }
     }
@@ -359,7 +383,7 @@ Rectangle {
         id: scroller
         objectName: "viewport"
         x: settings.side + 20 + Math.max(0,Math.floor((parent.width-settings.side-620)/2))
-        y: settings.section === 0 ? 62 : 51
+        y: settings.route === 0 ? 62 : 51
         width: Math.min(592,parent.width - x - 8)
         height: parent.height - y - 14 - settings.actionInset
         clip: true
@@ -373,37 +397,100 @@ Rectangle {
         HoverHandler { id: hover }
         Column {
             id: pane
-            NumberAnimation {
-                id: pageIn; target: pane; property: "opacity"; from: .62; to: 1
-                duration: settings.prefs?.motion ?? 135; easing.type: Easing.OutCubic
-            }
+            transform: Translate { id: shift }
             width: parent.width - 12
             spacing: 16
-            Loader {
-            width: parent.width
-            visible: !!item
-            active: settings.section <= 6
-            sourceComponent: switch (settings.section) {
-                case 0: return appearance
-                case 4: return mouse
-                case 5: return pad
-                case 6: return windows
-                default: return settings.section <= 5 ? desktop : null
+            // Keep the three expensive local control trees after first use.
+            // Device readers and the wallpaper library still unload on exit.
+            component LocalPage: Loader {
+                required property int destination
+                property bool retained: false
+                width: pane.width
+                readonly property bool current: settings.initialized && settings.route===destination
+                visible: current
+                active: current || retained
+                onCurrentChanged: if (current && settings.prefs.live) retained=true
             }
+            LocalPage { destination: 0; sourceComponent: appearance }
+            LocalPage { destination: 1; sourceComponent: DesktopOptions { prefs: settings.prefs; section: 1 } }
+            LocalPage { destination: 2; sourceComponent: DesktopOptions { prefs: settings.prefs; section: 2 } }
+            Loader {
+                width: parent.width
+                visible: !!item
+                sourceComponent: switch (settings.route) {
+                    case 3: return desktop
+                    case 4: return mouse
+                    case 5: return pad
+                    case 6: return windows
+                    default: return null
+                }
             }
             Loader {
                 width: parent.width
-                active: (settings.section >= 10 || [7,9].includes(settings.section)) && settings.prefs.devicePage !== null
+                visible: active && !!item
+                active: settings.prefs.live && [0,4,5,6,8,9].includes(settings.route)
+                sourceComponent: Advanced { prefs: settings.prefs; section: settings.route }
+            }
+            Loader {
+                width: parent.width; visible: active
+                active: settings.prefs.live && [8,39].includes(settings.route)
+                sourceComponent: Rectangle {
+                    radius: 12; color: settings.prefs.group; implicitHeight: flag.height
+                    Setting {
+                        id: flag
+                        prefs: settings.prefs; last: true; studioFlag: true
+                        key: settings.route===8 ? "reduceMotion" : "presentation"
+                        title: settings.route===8 ? qsTr("Reduce motion") : qsTr("Presentation mode")
+                        detail: settings.route===8 ? qsTr("Limit animations in Cove") : qsTr("Hide Cove previews, notifications and personal widgets")
+                    }
+                }
+            }
+            Loader {
+                id: devices
+                width: parent.width
+                active: settings.prefs.devicePage !== null
                 visible: active && !!item
                 sourceComponent: settings.prefs.devicePage
             }
-            Loader {
-                width: parent.width
-                visible: active && !!item
-                active: settings.prefs.live && [0,4,5,6,8,9].includes(settings.section)
-                sourceComponent: Advanced { prefs: settings.prefs; section: settings.section }
-            }
         }
+    }
+    // The parent page may have to recreate its controls before it can scroll.
+    property real restoreY: 0
+    property int focusRoute: -1
+    function arrive(offset,direction,previous=-1) {
+        // A retained page can still own keyboard focus while hidden.
+        let focused=Window.window?.activeFocusItem
+        while (focused && focused!==pane) focused=focused.parent
+        if (focused===pane) scroller.forceActiveFocus(Qt.OtherFocusReason)
+        scroller.cancelFlick()
+        scroller.contentY=0
+        restoreY=Math.max(0,offset)
+        focusRoute=previous
+        if (restoreY>0 || focusRoute>=0) Qt.callLater(restorePosition)
+        slide.stop()
+        shift.x=0
+        if (direction && prefs.motion>0) {
+            slide.from=direction*14
+            slide.start()
+        }
+    }
+    function restorePosition() {
+        pane.forceLayout()
+        const button=focusRoute>=0 ? deviceView?.linkFor?.(focusRoute) : null
+        if (button && button.visible) button.forceActiveFocus(Qt.BacktabFocusReason)
+        focusRoute=-1
+        scroller.contentY=Math.min(restoreY,Math.max(0,scroller.contentHeight-scroller.height))
+    }
+    NumberAnimation {
+        id: slide
+        target: shift; property: "x"; to: 0
+        duration: Math.min(settings.prefs.motion,150); easing.type: Easing.OutCubic
+    }
+    function revealRow(current) {
+        if (!current || !current.visible) return
+        const bottom=current.y+current.height
+        if (bottom>pages.contentY+pages.height) pages.contentY=Math.max(0,bottom-pages.height)
+        else if (current.y<pages.contentY) pages.contentY=current.y
     }
     function revealPage() {
         if (!prefs.live || !pageChoices) return
@@ -412,20 +499,18 @@ Rectangle {
             const item=pageChoices.itemAt(i)
             if (item?.objectName==="page"+section) { current=item; break }
         }
-        if (!current || !current.visible) return
-        const bottom=current.y+current.height
-        if (bottom>pages.contentY+pages.height) pages.contentY=Math.max(0,bottom-pages.height)
-        else if (current.y<pages.contentY) pages.contentY=current.y
+        revealRow(current)
     }
     onSectionChanged: {
         Qt.callLater(revealPage)
-        if (visible && prefs && !prefs.studio.reduceMotion && prefs.live) pageIn.restart()
-        scroller.cancelFlick(); scroller.contentY = 0; Qt.callLater(() => scroller.contentY = 0) }
+        scroller.cancelFlick()
+        scroller.contentY=0
+    }
     Component { id: windows; Windows { prefs: settings.prefs } }
     Component { id: appearance; Appearance { prefs: settings.prefs } }
     Component { id: mouse; Pointer { prefs: settings.prefs; pad: false } }
     Component { id: pad; Pointer { prefs: settings.prefs; pad: true } }
-    Component { id: desktop; DesktopOptions { prefs: settings.prefs; section: settings.section } }
+    Component { id: desktop; DesktopOptions { prefs: settings.prefs; section: 3 } }
     Shortcut {
         sequences: [StandardKey.Find]
         enabled: !settings.prefs.spaces.overview && settings.enabled && settings.visible && !settings.compact

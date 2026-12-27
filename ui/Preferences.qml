@@ -13,7 +13,10 @@ QtObject {
     function customizeEntry(key,name,value) {
         if (!name || ["__proto__","prototype","constructor"].includes(name)) return
         const entries=Object.assign({},studio[key] || {})
-        if (value==="" || value===null) delete entries[name]
+        if (value==="" || value===null) {
+            if (!Object.prototype.hasOwnProperty.call(entries,name)) return
+            delete entries[name]
+        }
         else entries[name]=value
         customize(key,entries)
     }
@@ -112,6 +115,8 @@ QtObject {
         qsTr("Red"), qsTr("Orange"), qsTr("Yellow"), qsTr("Green"), qsTr("Graphite"), qsTr("Periwinkle")]
     readonly property var pictures: ["gold", "lake", "coast", "arc-light", "arc-dark", dark ? "arc-dark" : "arc-light"]
     readonly property var titles: [qsTr("Gold"), qsTr("Lake"), qsTr("Coast"), qsTr("Arc Light"), qsTr("Arc Dark"), qsTr("Arc · Follow Appearance")]
+    // Thumbnail-only surfaces must never synchronously decode the 4K original.
+    readonly property url preview: typeof wallpaper==="string" ? image : Qt.resolvedUrl("../assets/previews/"+pictures[wallpaper]+".jpg")
     readonly property url image: typeof wallpaper==="string" ? "file://"+wallpaper : Qt.resolvedUrl("../assets/" + pictures[wallpaper] + ".png")
     readonly property color accent: studio.accent || colors[accentIndex]
     function linear(c) { return c<=.04045 ? c/12.92 : Math.pow((c+.055)/1.055,2.4) }

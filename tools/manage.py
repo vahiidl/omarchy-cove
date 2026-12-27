@@ -144,7 +144,12 @@ def update():
 
 # Runtime tree digests cover both file names and bytes. Never overlay a
 # checkout, a custom build, or local edits with a manual release.
-PREVIOUS={"429e2bcf0d5717a1cd81930ef7477cbd19df0916e8e74769c9a3440c4c807487",
+# The first local 0.23.2 build predates the new gallery and manual.
+PREVIOUS={"844675283bcbf58d56bb1b3bf6e7e33bcc5dac8385b853589abb6a8f6eb72adb",
+          "af44311f0a84ba5b88da0db887939fd1297e0c1f5bbd4f52e207c273efcb6493",
+          "304d9a41e99154ca38e2a84c61d123c7ad68bee98e1faad251b6c67e2b6f3aec",
+          "3c346661d70235c20e63787995c9b18e6466ef297e42d9bae9d9414f7179512e",
+          "429e2bcf0d5717a1cd81930ef7477cbd19df0916e8e74769c9a3440c4c807487",
           "7ad06827138683eb80ad797ef01ab8f399eb9bbdb5c193adcfce0f1b80c1ea30",
           "2fcbdcabf972a0adbfc7b9b8b9467275d7b3d4d662e6d0f3684b4026e21b3f5f",
           "d9693fb2caef5f47c9b3e6395265ed7f99e4aecdb0005053440b6f3d05561723",
@@ -158,7 +163,7 @@ def update_local():
         raise ValueError("Use the native update command for a checkout.")
     before=fingerprint(TARGET)
     if before not in PREVIOUS:
-        raise ValueError("Expected unmodified Cove 0.18.1, 0.19.0, 0.20.0, 0.20.1 or 0.21.0. Compare your local files before updating.")
+        raise ValueError("Expected unmodified Cove 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1 or the initial 0.23.2. Compare your local files before updating.")
     preflight(ROOT)
     with tempfile.TemporaryDirectory(dir=TARGET.parent.parent) as temp:
         stage=Path(temp)/ID

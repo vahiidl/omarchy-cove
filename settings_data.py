@@ -192,7 +192,7 @@ def system():
         ("Kernel",platform.release()),("Processor",cpu),("Memory",f"{mem/1048576:.1f} GiB"),
         ("Storage",f"{disk.free/2**30:.1f} GiB available of {disk.total/2**30:.1f} GiB"))]
 
-def page(section):
+def page(section,monitor=""):
     if section==7: return {"computer":system()}
     if section==9:
         shortcuts=[]
@@ -201,14 +201,14 @@ def page(section):
             keys=[v for n,v in [(64,"Super"),(8,"Alt"),(4,"Ctrl"),(1,"Shift")] if b.get("modmask",0)&n]
             shortcuts.append(dict(name=b["description"],value=" + ".join(keys+[b["key"]])))
         return {"shortcuts":shortcuts}
+    if section==29:
+        return {"wired":read("omarchy-network-ethernet","status","--json",default={}).get("interfaces",[])}
     if section==10:
         wifi=read("omarchy-network-wifi","status","--json",default={})
-        return {**wifi,"wired":read("omarchy-network-ethernet","status","--json",default={}).get("interfaces",[]),
-                "networks":read("omarchy-network-wifi","list","--json",default=[]) if wifi.get("radio")=="on" else [],
-                "provider":read("omarchy-dns",raw=True,default="")}
+        return {**wifi,"networks":read("omarchy-network-wifi","list","--json",default=[]) if wifi.get("radio")=="on" else []}
     if section==12:
         return {**read("omarchy-shell","nightlight","status",default={}),
-                "brightness":read("omarchy-brightness-display",raw=True,default="")}
+                "monitor":monitor,"brightness":read("omarchy-brightness-display","--monitor",monitor,raw=True,default="") if monitor else ""}
     if section==15:
         profiles=read("omarchy-powerprofiles-list","--active-state",raw=True,default="")
         return {"profiles":[line.split()[0] for line in profiles.splitlines() if line.strip()],
@@ -300,5 +300,5 @@ if __name__=="__main__":
     elif sys.argv[1]=="downloads": result=downloads()
     elif sys.argv[1]=="launchers": result=launchers()
     elif sys.argv[1]=="wallpapers": result=catalog(current_wall(),True)
-    else: result=page(int(sys.argv[1]))
+    else: result=page(int(sys.argv[1]),sys.argv[2] if len(sys.argv)>2 else "")
     print(json.dumps(result))

@@ -88,7 +88,7 @@ ShellRoot {
                     Column {
                         width: parent.width-68
                         LabelText { text: win.activeDesktop ? qsTr("Return to Omarchy") : qsTr("Welcome to Cove"); font.pixelSize: 25; font.weight: Font.Bold }
-                        LabelText { text: qsTr("Desktop preview  ·  0.22 beta"); color: win.muted }
+                        LabelText { text: qsTr("Desktop preview  ·  0.23 beta"); color: win.muted }
                     }
                 }
                 Image {

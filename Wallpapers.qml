@@ -74,13 +74,18 @@ Column {
             CoveUi.Ink { anchors.centerIn: parent; color: "white"; text: "▶"; font.pixelSize: 10 }
         }
     }
+    CoveUi.Ink {
+        width: library.width; wrapMode: Text.Wrap; color: library.prefs.muted
+        visible: Object.keys(library.prefs.studio.walls || {}).length>0 || Object.keys(library.prefs.studio.pair || {}).length>0
+        text: qsTr("This is the base wallpaper. Desktop and light or dark wallpaper overrides take priority.")
+    }
     CoveUi.WallpaperChoices {
         width: library.width
         prefs: library.panel.prefs
         externalTitle: library.selected?.name || library.error || (list.running ? qsTr("Loading wallpapers…") : qsTr("Wallpaper unavailable"))
         externalGroup: library.selected?.group || ""
         externalPreview: !library.selected ? "" : library.selected.video ?
-            (library.revision ? library.selected.url+"?v="+library.revision : "") : library.selected.url
+            (library.selected.cached ? library.selected.url : library.revision ? library.selected.url+"?v="+library.revision : "") : library.selected.url
         pending: prefs.wallpaper !== library.panel.initialValues.wallpaper
     }
     Item {
@@ -100,7 +105,7 @@ Column {
             onTextChanged: library.page=0
         }
         ComboBox {
-            id: kind; anchors.right: parent.right; width: 126; height: 34
+            id: kind; rightPadding: 26; anchors.right: parent.right; width: 126; height: 34
             model: [qsTr("All"),qsTr("Pictures"),qsTr("Videos"),qsTr("4K and up")]
             onActivated: library.page=0
             background: Rectangle {
@@ -108,11 +113,7 @@ Column {
                 border.color: kind.visualFocus ? library.prefs.accent : library.prefs.line
             }
             contentItem: CoveUi.Ink { text: kind.displayText; color: library.prefs.ink; leftPadding: 6 }
-            indicator: CoveUi.Ink {
-                anchors.right: parent.right; anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                text: "⌃\n⌄"; font.pixelSize: 12; lineHeight: 0.48; color: library.prefs.ink
-            }
+            indicator: CoveUi.Chevron { ink: library.prefs.muted; anchors.rightMargin: 8 }
         }
     }
     Item {

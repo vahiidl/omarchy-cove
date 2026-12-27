@@ -66,13 +66,18 @@ class ReleaseTest(unittest.TestCase):
         for name in prints:
             with (ROOT/name).open("rb") as stream:
                 self.assertEqual(struct.unpack(">II",stream.read(24)[16:]),(3840,2160))
-        gif=(ROOT/"preview.gif").read_bytes()
-        self.assertIn(gif[:6],(b"GIF87a",b"GIF89a"))
-        w,h=struct.unpack("<HH",gif[6:10])
-        self.assertTrue(0<w*h<=40_000_000 and len(gif)<50_000_000)
+        self.assertEqual((ROOT/"preview.jpg").read_bytes()[:2],b"\xff\xd8")
+        for name in ("preview.gif","media/cove.gif","media/settings.gif"):
+            gif=(ROOT/name).read_bytes()
+            self.assertIn(gif[:6],(b"GIF87a",b"GIF89a"))
+            w,h=struct.unpack("<HH",gif[6:10])
+            self.assertTrue(0<w*h<=40_000_000 and len(gif)<50_000_000)
         for name in ("dark","light"):
             self.assertEqual((ROOT/"media"/(name+".jpg")).read_bytes()[:2],b"\xff\xd8")
-        self.assertEqual((ROOT/"media/cove.mp4").read_bytes()[4:8],b"ftyp")
+        for name in ("cove","settings"):
+            video=ROOT/"media"/(name+".mp4")
+            self.assertEqual(video.read_bytes()[4:8],b"ftyp")
+            self.assertIn(f"(media/{name}.mp4)",(ROOT/"README.md").read_text())
 
     def test_profile(self):
         import importlib.util

@@ -235,7 +235,10 @@ Item {
             verify(control("settings").compact)
             choose("compactPage",4)
             compare(desk.section,4)
+            // Let the compact picker finish dismissing before sending a pointer event.
+            waitForRendering(control("tab1"),250)
             click("tab1")
+            compare(control("pointer").tab,1)
             slide("scroll","scroll")
         }
         function test_spaces() {

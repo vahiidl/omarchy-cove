@@ -354,7 +354,7 @@ Item {
                 if (state==="clear") cacheCheck.reported=false
                 if (state!=="conflict" || cacheCheck.reported || !root.ownDock) return
                 cacheCheck.reported=true
-                Quickshell.execDetached(["notify-send","-a","Cove",qsTr("Some apps may show missing text"),qsTr("Open Cove Settings → Diagnostics to back up and repair the font index.")])
+                Quickshell.execDetached(["notify-send","-a","Cove",qsTr("Some apps may show missing text"),qsTr("Open Cove Settings → Diagnostics → Cove Checks to back up and repair the font index.")])
             }
         }
     }
