@@ -1,0 +1,73 @@
+namespace cove
+
+priv fn user_data(home: str) -> str needs { std.sys.Env } {
+    let dir = env("XDG_DATA_HOME")
+    if dir.starts_with("/") { return dir }
+    "$home/.local/share"
+}
+
+// Folio selects its Trash view by local directory. Other handlers take the URI.
+// This action never empties Trash. That stays a separate confirmation in QML.
+priv fn open_trash(home: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let handler = query("xdg-mime", ["query","default","x-scheme-handler/trash"])
+    if handler.is_empty() { handler = query("xdg-mime", ["query","default","inode/directory"]) }
+    let target = "trash:///"
+    if handler == "folio.desktop" {
+        let dir = user_data(home)
+        if !exists(dir) { std.sys.Fs.make_dir_all(dir) ?? () }
+        let root = "$dir/Trash"
+        for path in [root.clone(), "$root/files"] {
+            if !exists(path) { std.sys.Fs.create_dir_mode(path, 448) ?? () } // 0700
+            if file_kind(path) != .Dir { return false }
+        }
+        target = "$root/files"
+    }
+    try_query("gio", ["open", move target]).is_some()
+}
+
+priv fn accepts_files(text: str) -> bool {
+    let active = false
+    for line in text.lines() {
+        if line.starts_with("[") {
+            if active { break }
+            active = line == "[Desktop Entry]"
+        } else if active && line.starts_with("Exec=") {
+            return line.contains("%f") || line.contains("%F") || line.contains("%u") || line.contains("%U")
+        }
+    }
+    false
+}
+
+priv fn drop(args: Vec<str>, home: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if args.len() < 3 || args.len() > 34 { return false }
+    let id = args[1]
+    if id.len() > 200 || !token(id, "._+-") { return false }
+    let files: Vec<str> = []
+    for i in 2..args.len() {
+        let uri = args[i]
+        if !uri.starts_with("file:///") || uri.contains("?") || uri.contains("#") { return false }
+        let decoded: Option<Vec<u8>> = try std.enc.percent_decode_bytes(uri[7..uri.len()])
+        let .Some(data) = decoded else { return false }
+        let path = std.text.from_utf8(data) ?? ""
+        if !path.starts_with("/") || path.contains("\0") || !exists(path) { return false }
+        files.push(move path)
+    }
+    let roots: Vec<str> = [user_data(home)]
+    let system = std.sys.Env.var("XDG_DATA_DIRS") ?? "/usr/local/share:/usr/share"
+    for dir in system.split(":") { if dir.starts_with("/") { roots.push(dir.clone()) } }
+    for dir in roots {
+        let entry = "$dir/applications/$id.desktop"
+        let path = std.sys.Fs.resolve(entry) ?? ""
+        if file_kind(path) != .File { continue }
+        if !accepts_files(excerpt(path, 1048576, false) ?? "") { return false }
+        let argv: Vec<str> = ["launch", entry.clone()]
+        for file in files { argv.push(file.clone()) }
+        return try_query("gio", argv).is_some()
+    }
+    false
+}
+
+test "a desktop action cannot opt its parent launcher into file drops" {
+    assert !accepts_files("[Desktop Entry]\nExec=example\n[Desktop Action Send]\nExec=example %U")
+    assert accepts_files("[Desktop Entry]\nExec=example %F")
+}

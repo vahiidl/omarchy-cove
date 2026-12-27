@@ -1,0 +1,87 @@
+namespace cove
+
+// Only explicit Apply requests reach this path. All arguments come from
+// fresh local choices, even if a stale Settings window submits the request.
+priv fn change_command(page: str, key: str, value: str) -> Vec<str> {
+    if value.is_empty() || value.starts_with("-") || value.contains("\0") { return [] }
+    if page == "agents" && key == "agent" { return ["omarchy-default-agent","--select",value.clone()] }
+    if page == "network" && key == "dns" { return ["omarchy-dns",value.clone()] }
+    if page == "idle" && key == "limit" { return ["omarchy-battery-limit",value.clone()] }
+    if page == "style" && (key == "font" || key == "icons") { return ["omarchy-$key-set",value.clone()] }
+    if page == "defaults" {
+        let defaults: Vec<str> = ["browser","terminal","editor","dictation"]
+        if defaults.contains(key) { return ["omarchy-default-$key",value.clone()] }
+        let mimes: Vec<str> = ["application/pdf","image/png","video/mp4","audio/mpeg","inode/directory"]
+        if mimes.contains(key) && value.ends_with(".desktop") && token(value,"_.+-") {
+            return ["xdg-mime","default",value.clone(),key.clone()]
+        }
+    }
+    if (page == "idle" && (key == "screensaver" || key == "suspend")) ||
+       (page == "tweaks" && (key == "crash-capture" || key == "theme-sync")) {
+        return ["omarchy-toggle-$key"]
+    }
+    if page == "services" && key.starts_with("service:") {
+        let name = std.text.strip_prefix(key,"service:") ?? ""
+        if !token(name, "_.@-") || !name.ends_with(".service") || !std.text.is_ascii_alnum(name.byte(0)) { return [] }
+        if value != "active" && value != "inactive" { return [] }
+        return ["systemctl","--user",if value == "active" { "start" } else { "stop" },move name]
+    }
+    if page == "outputs" {
+        let parts = key.split(":")
+        if parts.len() != 2 || !token(parts[1], "_.-") || parts[1].starts_with("-") { return [] }
+        let kinds: Vec<str> = ["resolution","rotate","scaling"]
+        if kinds.contains(parts[0]) { return ["omarchy-hyprland-monitor-${parts[0]}","--monitor",parts[1].clone(),value.clone()] }
+    }
+    []
+}
+
+priv fn error_reply(reason: str) -> str { "{\"error\":${std.json.encode(reason)}}" }
+
+priv struct Proposal { page: str, key: str, previous: str, value: str }
+
+priv fn change(home: str, proposal: Proposal) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let page = proposal.page
+    let key = proposal.key
+    let previous = proposal.previous
+    let value = proposal.value
+    let argv = change_command(page, key, value)
+    if argv.is_empty() || value == previous { return error_reply("Choose an available value.") }
+    let dir = "$home/.local/state/omarchy/cove"
+    std.sys.Fs.make_dir_all("$home/.local/state/omarchy")?
+    if !exists(dir) { std.sys.Fs.create_dir_mode(dir, 448)? }
+    if file_kind(dir) != .Dir { return error_reply("Check the Cove state folder.") }
+    let lock = std.sys.Fs.open("$dir/lock", .ReadWriteCreateNoFollow)?
+    defer std.sys.Fs.close(move lock) ?? ()
+    if std.sys.Fs.stat_fd(lock)?.kind != .File { return error_reply("Check the Cove lock file.") }
+    std.sys.Fs.lock(lock, .ExclusiveNonBlocking)?
+    let available = false
+    for row in snapshot(page, home) {
+        if row.key != key { continue }
+        if row.value != previous { return error_reply("This value has changed. Refresh and review it.") }
+        available = row.choices.contains(value)
+        break
+    }
+    if !available { return error_reply("Choose an available value.") }
+    if key == "agent" && try_query("omarchy-default-agent", ["--installed",value.clone()]).is_none() {
+        return error_reply("This agent is not installed. Check the selection in Omarchy.")
+    }
+    let command = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut command, argv[i]) }
+    std.sys.timeout(mut command, 25000000000)
+    let result: Option<std.sys.Output> = try std.sys.Process.run(command)
+    if result.is_none() { return error_reply("Could not finish. Refresh before retrying.") }
+    let rows = snapshot(page, home)
+    for row in rows {
+        if row.key == key && row.value == value { return response(page, rows) }
+    }
+    error_reply("The desktop reported a different value. Refresh to check it.")
+}
+
+test "wrong control owner, unknown verbs and option-like arguments cannot reach a program" {
+    assert change_command("defaults","dns","Cloudflare").is_empty()
+    assert change_command("outputs","command:DP-1","1").is_empty()
+    assert change_command("services","service:-test.service","active").is_empty()
+    assert change_command("style","font","--help").is_empty()
+    assert change_command("style","font","Mono 12") == ["omarchy-font-set","Mono 12"]
+}

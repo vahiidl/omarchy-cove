@@ -1,5 +1,27 @@
 # Engineering handoff
 
+## 0.24.1
+
+`ui/NotificationCenter.qml` keeps stack controls separate from card actions. Resolve the selected identity again through `NoticeModel.js` before using `NoticeTargets.js`. Never execute arbitrary history commands. The native notification picker remains available for sender-specific actions.
+
+Use `ui/Picker.qml` for string-list settings. Bind the existing preferences object and keep writes in the owning page's activation handler. `Dock.qml` puts counts inside the transformed artwork. Keep hit testing on the original slot.
+
+`cove.py` installs Arc clips alongside the corresponding stills and upgrades known palettes. Omarchy owns playback, authentication and the sign-in screen. For an independent lock color, set a personal [lock] text color in shell.toml. See [the guide](guide.md#wallpaper-and-lock-screen) for precedence and [recovery](release.md#recovery) for restoration before uninstall.
+
+Run `bash tests/check.sh`, then `bash tests/dock-smoke.sh --context` and `bash tests/dock-smoke.sh --lock`. The latter renders the installed LockView in headless Sway with simulated rounding and no authentication service. Review both captures under dist.
+
+## 0.24 status row
+
+Keep the native Omarchy bar as the host. `cove.py` packs only recognized status widgets into contiguous Cove slots. Unpack those slots before comparing external edits, generating the settings list or restoring the bar. Leave unrelated plugins in their registered slots. `Cove.qml` chooses the section host directly from the settings object to prevent a second transient owner detaching all tray delegates. Keep the section mounted and clipped while collapsed.
+
+`StatusBar.qml` reads only Cove's own service. `Switcher.qml` owns the shared Dashboard and expires missed Alt releases. `KeyboardMenu.qml` asks the installed XKB compiler for a map when opened. It never observes typed text. Keep fake devices and a disconnected network in the test. Run `bash tests/dock-smoke.sh --icons --status`, then `--icons` and `--service` separately. The test image uses synthetic usage and two layouts. Never copy a live screenshot into a release.
+
+`ui/NoticeModel.js` validates the crash action and checks for title collisions before the service calls Omarchy's built-in dismiss IPC. The shell retains its own history limits. Disable collection with **Keep crash banners on screen**. See [the guide](guide.md) for user controls and [recovery](release.md#recovery) for restoration and uninstall.
+
+## Local Blood build
+
+Follow [the native build and test guide](blood.md) for the current helper boundary, test fixtures and measurements. Keep the executable in the staged build. Only the staged copy of ui/Backend.js selects Blood. Run the existing portable tests and the native suite before changing shared data formats. Keep the same nonblocking settings lock and test lock contention across both implementations.
+
 ## 0.23.2 Demo capture
 
 Follow [the test report](testing.md) for the isolated gallery. tools/Showcase.qml exports real QML layers and button positions. tools/record.py uses those positions on the two timelines. Change sample device data in tests/showcase.sh only. Keep the gallery disconnected from real services and check both silent videos and animated previews before updating the README.

@@ -121,8 +121,19 @@ Column {
                 Setting {
                     visible: options.prefs.live
                     prefs: options.prefs; key: "compactStatus"; title: qsTr("Use Cove status icons")
-                    detail: qsTr("Turn off to use Omarchy device panels")
+                    detail: qsTr("Turn off to restore the original widgets")
                     symbol: "controls"; tileColor: "#8e8e93"
+                }
+                Setting {
+                    visible: prefs.compactStatus && prefs.menuWidgets.some(k=>k.startsWith("w:harshith.system-monitor:"))
+                    prefs: options.prefs; key: "nativeMonitor"; studioFlag: true
+                    title: qsTr("Use the original System Monitor")
+                    detail: qsTr("Keep its dashboard and display modes")
+                }
+                Setting {
+                    visible: prefs.compactStatus && prefs.menuWidgets.some(k=>k.startsWith("w:omarchy.keyboard-layout:"))
+                    prefs: options.prefs; key: "plainInput"; studioFlag: true
+                    title: qsTr("Show language without a badge")
                 }
                 Setting { visible: !prefs.live; prefs: options.prefs; key: "settingsIcon"; title: qsTr("System Settings"); symbol: "settings"; tileColor: "#8e8e93" }
                 Repeater {

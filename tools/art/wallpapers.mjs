@@ -1,7 +1,8 @@
 // Cove prints. Coordinates are normalized to 1920 x 1080; curves are rasterized directly at UHD.
 import {execFileSync} from "node:child_process"
 import {fileURLToPath} from "node:url"
-import {writeFileSync} from "node:fs"
+import {writeFileSync, mkdtempSync, mkdirSync, rmSync} from "node:fs"
+import {tmpdir} from "node:os"
 let defs, body, seed
 const rnd=()=> (seed=seed*16807%2147483647)/2147483647
 function gradient(colors, x=0,y=0,u=0,v=1){
@@ -24,7 +25,7 @@ function silk(d,colors,angle,alpha=1){
  path(f,gradient(colors,0,angle,1,1-angle),alpha)
  path(d,'none',.39,'stroke="#fff" stroke-width="1.2"')
 }
-function arc(dark){
+function arc(dark,layers){
  rect(gradient(dark?'101532 302868 1f6098':'bcd9fd ffe1d9 f6a264',0,0,.68,1))
  glow(1270,340,740,dark?'7678ef':'fffbe5',.86)
  const curves=[
@@ -38,8 +39,13 @@ function arc(dark){
  "M-260 1050 C400 410 780 1654 1500 830 Q1810 433 2180 940"]
  const light=["b76454 fea16e ffe0a2 a74839","873033 d06746 ffd795 fff6dc b6434e","fff5c4 ffc08b ff785c 953a50","fff5d2 ffd194 ef7967 b34a5b 623e5c","fa9c60 ffe4bc f6816e 81495d 393553","dea279 fff5d7 9fbcde 6075ab 364b83","ffcf9f ffe8c6 8795bf 393d71 141f44","e77d61 d28875 62618c 303a69 10264d"]
  const night=["111540 3041cc 55c0ff 0d245f","070e3d 2134aa 8387ff b6edff 2b2672","d3f0ff 878efc 436af3 29235d","8095ff 6a5afc 422bb0 291e6a 0b1033","1a48aa 9092fc 6045e0 201351 110e2a","9068ed 73aeff 284ae1 101461 101449","7fcfff 8275ff 3737ba 231c70 0b0c28","1146af 3431a5 181755 0c103c 030c24"]
- curves.forEach((c,i)=>silk(c,(dark?night:light)[i],i%3===0?.85:.06))
+ if(layers) { layers.push(body); body='' }
+ curves.forEach((c,i)=>{
+   silk(c,(dark?night:light)[i],i%3===0?.85:.06)
+   if(layers) { layers.push(body); body='' }
+ })
  glow(880,948,540,dark?'315bef':'ffdfcd',.34)
+ if(layers) layers.push(body)
 }
 function gold(){
  rect(gradient("2c4674 87abcf fbe9cf f6c397"))
@@ -102,7 +108,42 @@ function prism(){
  })
  glow(1130,466,420,'fff0f8',.34)
 }
-for (const [file,draw] of Object.entries({"arc-light":()=>arc(false),"arc-dark":()=>arc(true),gold,lake:()=>vista(true),coast:()=>vista(false),"originals/prism":prism})){
+// Animate the eight separate silk contours on a staggered timeline. Render at
+// twice the vector coordinate resolution before the final 1440p downsample.
+function intro(dark){
+ const layers=[]
+ defs=[]; body=''
+ arc(dark,layers)
+ const dir=mkdtempSync(tmpdir()+'/cove-arc-')
+ const out=fileURLToPath(new URL('../../assets/intros/',import.meta.url))
+ mkdirSync(out,{recursive:true})
+ const name=dark?'arc-dark':'arc-light'
+ const inputs=[],filters=[]
+ try {
+   layers.forEach((layer,i)=>{
+     const file=dir+'/'+i+'.png'
+     // Keep the high points of the contours above the frame during entry.
+     const svg='<svg xmlns="http://www.w3.org/2000/svg" width="4240" height="2800" viewBox="-100 -320 2120 1400"><defs><filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="23"/></filter>'+defs.join('')+'</defs>'+layer+'</svg>'
+     execFileSync('rsvg-convert',['-o',file],{input:svg})
+     inputs.push('-framerate','60','-i',file)
+     if(!i){filters.push('[0:v]format=rgb24,crop=3840:2160:200:640,loop=loop=143:size=1:start=0[v0]');return}
+     const t='clip((t-'+(i-1)*.067+')/1.82,0,1)'
+     const remaining='(1-('+t+')*('+t+')*(3-2*('+t+')))'
+     const x=i===9?0:(i%2?-1:1)*(61+13*i)
+     const y=i===9?250:[0,520,720,540,815,780,1040,940,1160][i]
+     filters.push('[v'+(i-1)+']['+i+":v]overlay=format=rgb:x='-200+"+x+"*"+remaining+"':y='-640+"+y+"*"+remaining+"'[v"+i+']')
+   })
+   filters.push('[v9]scale=2560:1440:flags=lanczos:out_color_matrix=bt709,format=yuv420p[out]')
+   execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-filter_complex_threads','4',...inputs,
+     '-filter_complex',filters.join(';'),'-map','[out]','-an','-frames:v','144','-r','60',
+     '-c:v','libx264','-threads','6','-crf','15','-preset','fast','-color_primaries','bt709',
+     '-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',out+name+'.mp4'],{stdio:'inherit'})
+   console.log(name,'intro ready')
+ } finally { rmSync(dir,{recursive:true,force:true}) }
+}
+if(process.argv.includes('--intros')){
+ intro(true); intro(false)
+} else for (const [file,draw] of Object.entries({"arc-light":()=>arc(false),"arc-dark":()=>arc(true),gold,lake:()=>vista(true),coast:()=>vista(false),"originals/prism":prism})){
  seed=1789;defs=[];body=''
  draw()
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080"><defs><filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="23"/></filter><filter id="water"><feGaussianBlur stdDeviation="4 2"/></filter>${defs.join('')}</defs>${body}</svg>`

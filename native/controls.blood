@@ -1,0 +1,205 @@
+namespace cove
+
+priv fn option(mut rows: Vec<Row>, title: str, key: str, value: str, choices: Vec<str>, group: str = "Current settings") {
+    let menu: Vec<str> = []
+    if !value.is_empty() {
+        menu.push(value.clone())
+        for choice in choices {
+            if !menu.contains(choice) { menu.push(choice.clone()) }
+        }
+    }
+    rows.push(Row { title: title.clone(), key: key.clone(), value: if value.is_empty() { "Unavailable" } else { value.clone() },
+        choices: move menu, group: group.clone() })
+}
+
+priv fn token(s: str, extras: str) -> bool {
+    if s.is_empty() || s == "." || s == ".." { return false }
+    let bytes: [u8] = s
+    let allowed: [u8] = extras
+    for b in bytes {
+        if std.text.is_ascii_alnum(b) { continue }
+        let found = for c in allowed { if b == c { break true } } else { false }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn selected(program: str, args: Vec<str> = []) -> str needs { std.sys.Process } {
+    let .Some(s) = try_query(program, args) else { return "" }
+    if s.is_empty() { return "Not set" }
+    s.clone()
+}
+
+priv fn default_app(mut rows: Vec<Row>, key: str, label: str, apps: str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let value = selected("omarchy-default-$key")
+    if key == "editor" {
+        if value == "subl" { value = "sublime_text" }
+        if value == "zeditor" { value = "zed" }
+    }
+    let choices: Vec<str> = []
+    for app in std.text.split_whitespace(apps) {
+        let binary = match app {
+            "chrome" => "google-chrome-stable", "edge" => "microsoft-edge-stable",
+            "zen" => "zen-browser", "sublime_text" => "subl", "zed" => "zeditor",
+            _ => app.clone(),
+        }
+        if std.sys.which(binary, .AllowScripts).is_some() { choices.push(app.clone()) }
+    }
+    option(mut rows, label, key, value, choices)
+}
+
+priv fn defaults(mut rows: Vec<Row>, home: str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    default_app(mut rows, "browser", "Browser", "chromium chrome brave brave-origin edge firefox zen ladybird")
+    default_app(mut rows, "terminal", "Terminal", "alacritty foot ghostty kitty")
+    default_app(mut rows, "editor", "Text editor", "plain nvim code cursor zed sublime_text helix vim emacs")
+    default_app(mut rows, "dictation", "Dictation", "")
+    let labels = ["PDF documents","Pictures","Videos","Music","Folders"]
+    let types = ["application/pdf","image/png","video/mp4","audio/mpeg","inode/directory"]
+    let handlers = Vec.filled<Vec<str>>(types.len(), [])
+    for dir in ["$home/.local/share/applications","/usr/local/share/applications","/usr/share/applications"] {
+        for line in read("$dir/mimeinfo.cache").lines() {
+            let pair: Option<std.text.Pair> = try std.text.split_once(line, "=")
+            let .Some(parts) = pair else { continue }
+            for i in 0..types.len() {
+                if parts.before != types[i] { continue }
+                for name in parts.after.split(";") {
+                    if !token(name, ".+-_") || !name.ends_with(".desktop") { continue }
+                    if file_kind(std.sys.Fs.resolve("$dir/$name") ?? "") == .File { handlers[i].push(name.clone()) }
+                }
+            }
+        }
+    }
+    for i in 0..types.len() {
+        handlers[i].sort()
+        option(mut rows, labels[i], types[i], selected("xdg-mime", ["query","default",types[i].clone()]), handlers[i])
+    }
+}
+
+priv fn flags(mut rows: Vec<Row>, home: str, idle: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let keys = ["screensaver","suspend","crash-capture","theme-sync"]
+    let labels = ["Screen saver","Allow suspend","Capture crashes","Sync Herdr theme"]
+    let names = ["screensaver-off","suspend-off","crash-capture-off","herdr-theme-sync"]
+    for i in 0..keys.len() {
+        if idle != (i < 2) || std.sys.which("omarchy-toggle-${keys[i]}", .AllowScripts).is_none() { continue }
+        let path = "$home/.local/state/omarchy/toggles/${names[i]}"
+        let on = (file_kind(path) == .File) != (i != 3)
+        option(mut rows, labels[i], keys[i], if on { "On" } else { "Off" }, ["On", "Off"])
+    }
+    if idle {
+        let limit = query("omarchy-battery-limit", ["status"])
+        if limit == "on" || limit == "off" { option(mut rows, "Battery charge limit", "limit", limit, ["on","off"]) }
+    } else { editor(mut rows, home, "Window rules", "hypr/looknfeel.lua") }
+}
+
+priv fn agents(mut rows: Vec<Row>, home: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    default_app(mut rows, "agent", "Coding agent", "pi omp opencode ori claude codex grok openclaw agy hermes copilot crush cursor-agent muse kimi qwen dsh mcode freebuff kilo devin amp")
+    let labels = ["Claude","Codex","OpenCode","Cursor"]
+    let paths = [".claude.json",".codex/config.toml",".config/opencode/opencode.json",".cursor/mcp.json"]
+    for i in 0..paths.len() {
+        let found = file_kind(std.sys.Fs.resolve("$home/${paths[i]}") ?? "") == .File
+        add(mut rows, labels[i], if found { "Configuration present" } else { "No configuration found" }, "Agent configuration")
+    }
+}
+
+priv fn services(mut rows: Vec<Row>, home: str) needs { std.sys.Fs, std.sys.Process } {
+    let units = array(query("systemctl", ["--user","list-units","--type=service","--all","--output=json"]))
+    let personal: Set<str> = Set.new()
+    for item in units {
+        let name = field(item, "unit")
+        let state = field(item, "active")
+        if !token(name, "_.@-") || !name.ends_with(".service") || !std.text.is_ascii_alnum(name.byte(0)) { continue }
+        if state != "active" && state != "inactive" { continue }
+        if file_kind("$home/.config/systemd/user/$name") != .File { continue }
+        option(mut rows, name, "service:$name", state, ["active","inactive"], "Personal services")
+        let _ = personal.insert(move name)
+    }
+    for item in units {
+        let name = field(item, "unit")
+        if !personal.contains(name) { add(mut rows, std.text.strip_suffix(name, ".service") ?? name.clone(), field(item, "sub"), "User services") }
+    }
+    for item in array(query("systemctl", ["list-units","--type=service","--all","--output=json"])) {
+        let name = field(item, "unit")
+        add(mut rows, std.text.strip_suffix(name, ".service") ?? name.clone(), field(item, "sub"), "System services")
+    }
+}
+
+priv fn modes_for(item: std.json.Value) -> Vec<str> {
+    let modes: Vec<str> = []
+    let .Some(values) = item.get_view("availableModes") else { return modes }
+    for i in 0..values.len() {
+        let .Some(raw) = values.at_view(i) else { continue }
+        let text = raw.as_str() ?? ""
+        if !text.ends_with("Hz") { continue }
+        let mode = std.text.strip_suffix(text, "Hz") ?? ""
+        let parts = mode.split("@")
+        if parts.len() != 2 || !token(parts[1], ".") || (std.num.parse_f64(parts[1]) ?? 0.0) <= 0.0 { continue }
+        let size = parts[0].split("x")
+        if size.len() == 2 && number(size[0]) > 0 && number(size[1]) > 0 { modes.push(move mode) }
+    }
+    modes
+}
+
+priv fn outputs(mut rows: Vec<Row>, home: str) needs { std.sys.Fs, std.sys.Process } {
+    for item in array(query("hyprctl", ["-j","monitors"])) {
+        let name = field(item, "name")
+        if !token(name, "_.-") || name.starts_with("-") { continue }
+        let modes = modes_for(item)
+        let current = query("omarchy-hyprland-monitor-resolution", ["--monitor",name.clone()])
+        let refresh = (item.get("refreshRate") ?? .Null).as_f64() ?? 0.0
+        for mode in modes {
+            if !mode.starts_with("$current@") { continue }
+            let hz = std.num.parse_f64(mode.split("@")[1]) ?? 0.0
+            if refresh > 0.0 && std.f64.abs(hz - refresh) < 0.1 { current = mode.clone(); break }
+        }
+        option(mut rows, "$name · Resolution", "resolution:$name", current, modes)
+        option(mut rows, "$name · Rotation", "rotate:$name", query("omarchy-hyprland-monitor-rotate", ["--monitor",name.clone()]), ["0","90","180","270"])
+        option(mut rows, "$name · Scale", "scaling:$name", query("omarchy-hyprland-monitor-scaling", ["--monitor",name.clone()]), ["1","1.25","1.5","1.6","2","3","4"])
+    }
+    editor(mut rows, home, "Monitor layout", "hypr/monitors.lua")
+}
+
+priv fn palette(data: str) -> Map<str, str> {
+    let colors: Map<str, str> = Map.new()
+    for line in data.lines() {
+        let parts = std.text.splitn(line, "=", 2)
+        if parts.len() != 2 { continue }
+        let key = parts[0].trim()
+        if key != "accent" && key != "background" && key != "foreground" { continue }
+        let value = parts[1].trim().replace("\"", "")
+        if !value.starts_with("#") || value.len() < 7 { continue }
+        let valid = true
+        for i in 1..7 { if !std.text.is_ascii_hexdigit(value.byte(i)) { valid = false } }
+        if valid { colors.insert(move key, value[0..7].clone()) }
+    }
+    colors
+}
+
+priv fn style(mut rows: Vec<Row>, home: str) needs { std.sys.Fs, std.sys.Process } {
+    for key in ["font","icons"] {
+        let title = if key == "font" { "Monospace font" } else { "Application icons" }
+        let choices = [s.clone() for s in query("omarchy-$key-list").lines() if !s.is_empty() && !s.starts_with("-")]
+        option(mut rows, title, key, query("omarchy-$key-current"), choices)
+    }
+    add(mut rows, "Theme", query("omarchy-theme-current"))
+    for name in query("omarchy-theme-list", ["--folders"]).lines() {
+        if !token(name, "._-") || name != std.text.lower(name) { continue }
+        for base in ["$home/.config/omarchy/themes", "/usr/share/omarchy/themes"] {
+            let data = read("$base/$name/colors.toml")
+            if data.is_empty() { continue }
+            let colors = palette(data)
+            if colors.len() == 3 {
+                let title = std.text.join([capitalize(word) for word in name.split("-")], " ")
+                rows.push(Row { title: move title, value: "Preview", group: "Theme palettes", colors: move colors })
+            }
+            break
+        }
+    }
+}
+
+test "selection cannot make missing system commands writable" {
+    let rows: Vec<Row> = []
+    option(mut rows, "DNS", "dns", "", ["DHCP"])
+    assert rows[0].choices.is_empty()
+    assert !token("../config", "._-")
+    assert !token("a/b.service", "_.@-")
+}

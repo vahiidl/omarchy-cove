@@ -79,6 +79,20 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(video.read_bytes()[4:8],b"ftyp")
             self.assertIn(f"(media/{name}.mp4)",(ROOT/"README.md").read_text())
 
+    def test_local_native_build(self):
+        binary = self.state.parent/"test-binary"
+        binary.parent.mkdir(parents=True,exist_ok=True)
+        binary.write_bytes(b"fixture")
+        binary.chmod(0o700)
+        with patch.object(manage, "run") as validate:
+            manage.stage_runtime(self.plugin, native_binary=binary)
+            validate.assert_called_once_with("omarchy", "plugin", "validate", self.plugin)
+        self.assertIn("const useBlood = true",(self.plugin/"ui/Backend.js").read_text())
+        self.assertIn("const useBlood = false",(ROOT/"ui/Backend.js").read_text())
+        self.assertEqual((self.plugin/"cove-native").stat().st_mode & 0o777, 0o755)
+        self.assertEqual((self.plugin/"cove-native").read_bytes(), b"fixture")
+        self.assertNotIn("cove-native",FILES)
+
     def test_profile(self):
         import importlib.util
         spec=importlib.util.spec_from_file_location("coveprofile",ROOT/"tools/profile.py")

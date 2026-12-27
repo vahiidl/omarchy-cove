@@ -3,8 +3,8 @@
   "id": "vahid.cove",
   "name": "Cove",
   "author": "Cove contributors",
-  "version": "0.23.2",
-  "description": "A desktop for Omarchy with a glass Dock, Control Center, workspaces and reversible settings.",
+  "version": "0.24.1",
+  "description": "A macOS-inspired Dock, menu bar, Control Center and System Settings for Omarchy.",
   "kinds": [
     "bar-widget",
     "service"

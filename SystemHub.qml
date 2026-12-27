@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Quickshell
 import Quickshell.Io
+import "ui/Backend.js" as Backend
 import "ui" as Ui
 import "ui/Hubs.js" as Hubs
 
@@ -51,7 +52,8 @@ Column {
         if (!name || !showing || writing) return
         if (reader.running) { reader.running = false; retry.restart(); return }
         reader.requested = name
-        reader.command = ["python3","-B",script,name]
+        reader.command = Backend.read(script, name, live && Backend.useBlood ?
+                                      ["resources","cores","sensors","processes"][tab] : undefined)
         reader.running = true
     }
     function reset() {
@@ -162,7 +164,12 @@ Column {
                             text: modelData; ink: hub.prefs.ink
                             fill: hub.tab === index ? hub.prefs.panel : "transparent"
                             Accessible.checked: hub.tab === index
-                            onClicked: { hub.tab = index; hub.offset = 0 }
+                            onClicked: {
+                                if (hub.tab === index) return
+                                hub.tab = index
+                                hub.offset = 0
+                                if (Backend.useBlood) hub.load()
+                            }
                         }
                     }
                 }
@@ -316,7 +323,8 @@ Column {
                     }
                     Component {
                         id: picker
-                        ComboBox {
+                        Ui.Picker {
+                            prefs: hub.prefs
                             id: choice
                             objectName: "choice-"+row.record.key
                             implicitHeight: 30
@@ -339,14 +347,7 @@ Column {
                                 text: choice.displayText; color: hub.prefs.ink
                                 horizontalAlignment: Text.AlignRight
                             }
-                            indicator: Ui.Chevron { ink: hub.prefs.muted; anchors.rightMargin: -3 }
-                            delegate: ItemDelegate {
-                                id: option
-                                required property string modelData
-                                required property int index
-                                width: choice.width; highlighted: choice.highlightedIndex === index
-                                contentItem: Ui.Ink { text: option.modelData; wrapMode: Text.Wrap }
-                            }
+                            indicator: Ui.Chevron { ink: hub.prefs.muted; anchors.rightMargin: 1 }
                         }
                     }
                     Loader {
@@ -385,7 +386,7 @@ Column {
                                     onClicked: {
                                         const proposal = hub.review
                                         writer.requested = hub.name
-                                        writer.command = ["python3","-B",hub.script,hub.name,proposal.key,proposal.previous,proposal.value]
+                                        writer.command = Backend.change(hub.script, hub.name, proposal)
                                         hub.message = qsTr("Applying…")
                                         hub.writing = true
                                         writer.running = true

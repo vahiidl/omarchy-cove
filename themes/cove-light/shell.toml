@@ -1,14 +1,15 @@
 [lock]
-background = "#fafaff"
-background-alpha = 0.79
+background = "#fbfbfd"
+background-alpha = 0.88
 text = "#171822"
-placeholder = "#353743"
+placeholder = "#43454d"
 text-error = "#951725"
 border = "#ffffff"
-border-active = "#ffffff"
+border-active = "#ffffffff #94a5bf7d #ffffffce 135deg"
 border-error = "#c72032"
 border-alpha = 0.88
 border-width = 1
+border-error-width = 2
 selection = "#007aff"
 selection-alpha = 0.32
 

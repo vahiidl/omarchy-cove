@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "ui/Backend.js" as Backend
 import "ui" as Ui
 
 Rectangle {
@@ -49,7 +50,7 @@ Rectangle {
     }
     Process {
         id: reader
-        command: ["python3","-B",decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"downloads"]
+        command: Backend.read(decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"downloads")
         stdout: StdioCollector { onStreamFinished: {
             if (stack.dock.contextId==="cove-downloads") {
                 try { stack.downloads=JSON.parse(text) } catch(e) { stack.error=qsTr("Downloads unavailable") }

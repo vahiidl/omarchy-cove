@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.Commons
 import "ui" as CoveUi
+import "ui/Backend.js" as Backend
 import "ui/WindowModel.js" as Windows
 import "ui/DockModel.js" as Model
 
@@ -268,7 +269,7 @@ PanelWindow {
         const cell=index<0 ? null : cells.itemAt(index)
         // The animation layer covers the screen, whereas the Dock surface
         // is anchored to the configured monitor edge.
-        const center=cell && cell.entryData.id===appId ? cell.center : Qt.point(shelf.width/2,shelf.height/2)
+        const center=cell && cell.entryData.id===appId ? cell.center() : Qt.point(shelf.width/2,shelf.height/2)
         const reserved=monitor?.lastIpcObject?.reserved || [0,0,0,0]
         return Model.overlayPoint(edge,screen.width,screen.height,width,height,
                                   reserved,shelf.x+center.x,shelf.y+center.y)
@@ -284,11 +285,11 @@ PanelWindow {
     function slotReach(index) {
         return pointing ? zoom*Model.wave(index-waveCenter)*iconSize*0.5 : 0
     }
+    readonly property string fileHelper: decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,""))
     function openTrash() {
         if (host.locked) return
         contextId=""
-        const helper=decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,""))
-        Quickshell.execDetached(["python3","-B",helper,"open-trash"])
+        Quickshell.execDetached(Backend.dockAction(fileHelper, ["open-trash"]))
     }
     function click(item,fresh) {
         contextId = ""
@@ -374,10 +375,12 @@ PanelWindow {
                 x: dock.vertical ? across : along
                 y: dock.vertical ? along : across
                 width: dock.slot; height: width
-                readonly property real distance: dock.spread ? index-dock.waveCenter : 0
+                // Both wave and push saturate beyond the two nearest slots.
+                readonly property real distance: dock.spread ? Math.max(-2, Math.min(2, index-dock.waveCenter)) : 0
                 readonly property real lift: dock.spread ? dock.spread/Math.max(1,dock.iconSize*.43)*Model.wave(distance) : 0
                 readonly property real push: dock.spread ? dock.spread*Model.push(distance) : 0
-                readonly property point center: Qt.point(x+visual.x+visual.width/2,y+visual.y+visual.height/2)
+                // A minimize request is the only consumer of this point.
+                function center() { return Qt.point(x+visual.x+visual.width/2,y+visual.y+visual.height/2) }
                 readonly property bool bouncing: dock.bouncing===modelData
                 readonly property bool urgent: dock.studio.attention!==false && entryData.windows.some(w=>w.urgent && !w.active)
                 onUrgentChanged: {
@@ -428,7 +431,7 @@ PanelWindow {
                         onDropped: event=>{
                             const urls=Array.from(event.urls).map(String)
                             if (!urls.length || urls.length>32 || urls.some(u=>!u.startsWith("file:///"))) return
-                            Quickshell.execDetached(["python3","-B",decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"drop",cell.entryData.entry.id,...urls])
+                            Quickshell.execDetached(Backend.dockAction(dock.fileHelper, ["drop",cell.entryData.entry.id,...urls]))
                             event.accept(Qt.CopyAction)
                         }
                     }
@@ -528,12 +531,18 @@ PanelWindow {
                     transform: Translate { x: dock.vertical ? 0 : dock.spread; y: dock.vertical ? dock.spread : 0 }
                     scale: drop.containsDrag ? 1.2 : (fileIcon.containsMouse || dock.contextId===fileIcon.menuId) ? 1+.25*dock.zoom : 1
                     Behavior on scale { NumberAnimation { duration: dock.duration } }
-                }
-                Rectangle {
-                    visible: fileIcon.isTrash && trash.populated
-                    anchors.right: parent.right; anchors.top: parent.top
-                    width: 17; height: width; radius: 9; color: "#4b647e"
-                    CoveUi.Ink { anchors.centerIn: parent; color: "white"; font.pixelSize: 10; text: trash.count>99 ? "99+" : String(trash.count) }
+                    Rectangle {
+                        visible: fileIcon.isTrash && trash.populated
+                        x: parent.width-width+4; y: -3
+                        width: Math.max(height,trashCount.implicitWidth+8)
+                        height: 17; radius: 9; color: "#4b647e"
+                        CoveUi.Ink {
+                            id: trashCount
+                            anchors.centerIn: parent
+                            color: "white"; font.pixelSize: 10; font.weight: Font.DemiBold
+                            text: trash.count>99 ? "99+" : String(trash.count)
+                        }
+                    }
                 }
                 DropArea {
                     id: drop; anchors.fill: parent; enabled: fileIcon.isTrash
@@ -565,8 +574,8 @@ PanelWindow {
         Rectangle {
             id: hint
             readonly property int index: Model.iconIndex(dock.items,dock.labelId)
-            readonly property real reach: dock.slotReach(index)
-            readonly property real offset: dock.slotCenter(index)
+            readonly property real reach: visible ? dock.slotReach(index) : 0
+            readonly property real offset: visible ? dock.slotCenter(index) : 0
             visible: index>=0 && !dock.contextId && !track.dragging && dock.up
             readonly property var sample: dock.items[index]?.windows[0]
             readonly property var client: visible && sample && dock.visible && dock.previewsAllowed ?
@@ -779,8 +788,8 @@ PanelWindow {
         readonly property var selected: fileIndex>=0 ? {fileKey:dock.fileSlots[fileIndex]} : dock.items.find(r=>r.id===dock.contextId)
         readonly property var rows: dock.menuActions(selected)
         readonly property int selectedIndex: Model.iconIndex(dock.items,dock.contextId)
-        readonly property real offset: fileIndex>=0 ? handle.offset+16+(fileIndex+.5)*dock.slot : dock.slotCenter(selectedIndex)
-        readonly property int reach: fileIndex>=0 ? 8 : 6 + Math.ceil(dock.slotReach(selectedIndex))
+        readonly property real offset: !visible ? 0 : fileIndex>=0 ? handle.offset+16+(fileIndex+.5)*dock.slot : dock.slotCenter(selectedIndex)
+        readonly property int reach: !visible ? 0 : fileIndex>=0 ? 8 : 6 + Math.ceil(dock.slotReach(selectedIndex))
         visible: !!selected && !!rows.length
         color: Qt.alpha(dock.dark ? "#2a2a31" : "#f7f7fa",dock.studio.solid || dock.studio.contrast || dock.host.blurAvailable===false ? 1 : .48+.0046*(dock.studio.panelGlass ?? 65))
         border.color: dock.dark ? "#55ffffff" : "#30000000"; radius: 15

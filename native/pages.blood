@@ -1,0 +1,230 @@
+namespace cove
+
+priv fn editor(mut rows: Vec<Row>, home: str, title: str, path: str) needs { std.sys.Fs } {
+    let full = "$home/.config/$path"
+    if file_kind(std.sys.Fs.resolve(full) ?? "") == .File {
+        rows.push(Row { title: title.clone(), value: "~/.config/$path", group: "Open in editor", edit: move full })
+    }
+}
+
+priv fn file_list(mut rows: Vec<Row>, home: str, startup: bool) needs { std.sys.Fs } {
+    let path = if startup { "autostart" } else { "omarchy/hooks" }
+    let base = "$home/.config/$path"
+    if file_kind(std.sys.Fs.resolve(base) ?? "") == .Dir {
+        for name in names(base) {
+            let item = "$base/$name"
+            let kind = file_kind(item)
+            if kind == .File {
+                let value = if startup { "Desktop entry" } else { "Configured" }
+                rows.push(Row { title: name.clone(), value: move value, group: "Files", edit: move item })
+            } else if !startup && kind == .Dir && name.ends_with(".d") {
+                for hook in names(item) {
+                    let file = "$item/$hook"
+                    if file_kind(file) != .File { continue }
+                    let value = if hook.ends_with(".sample") { "Sample" } else { "Configured" }
+                    rows.push(Row { title: hook.clone(), value: move value, group: name.clone(), edit: move file })
+                }
+            }
+        }
+        rows.push(Row { title: "Show in Files", value: "~/.config/$path", target: move base })
+    }
+    if startup { editor(mut rows, home, "Login applications", "hypr/autostart.lua") }
+}
+
+priv fn hardware(mut rows: Vec<Row>) needs { std.sys.Fs, std.sys.Process } {
+    let keys = ["sys_vendor","product_name","board_name","bios_vendor","bios_version"]
+    let labels = ["Manufacturer","Model","Motherboard","Firmware vendor","Firmware"]
+    for i in 0..keys.len() {
+        let value = read("/sys/class/dmi/id/${keys[i]}")
+        if !value.is_empty() { add(mut rows, labels[i], value) }
+    }
+    add(mut rows, "CPU", cpu_name())
+    add(mut rows, "Logical processors", query("getconf", ["_NPROCESSORS_ONLN"]))
+    add(mut rows, "Architecture", query("uname", ["-m"]))
+}
+
+priv fn drivers(mut rows: Vec<Row>) needs { std.sys.Fs } {
+    add(mut rows, "Kernel", read("/proc/sys/kernel/osrelease"))
+    let dir = "/sys/bus/pci/devices"
+    for name in names(dir) {
+        let code = read("$dir/$name/class")
+        if code.len() < 4 || !code.is_char_boundary(4) { continue }
+        let label = match code[0..4] {
+            "0x03" => "Graphics", "0x02" => "Network", "0x04" => "Audio",
+            "0x01" => "Storage", "0x0c" => "Bus", _ => "",
+        }
+        if label.is_empty() { continue }
+        let link = std.sys.Fs.read_link("$dir/$name/driver") ?? ""
+        if link.is_empty() { continue }
+        let parts = link.split("/")
+        add(mut rows, "$label · $name", parts[parts.len()-1], "Loaded drivers")
+    }
+}
+
+priv fn accounts(mut rows: Vec<Row>) needs { std.sys.Fs, std.sys.Process } {
+    add(mut rows, "Current account", query("id", ["-un"]))
+    add(mut rows, "Groups", query("id", ["-Gn"]))
+    for line in read("/etc/passwd").lines() {
+        let parts = line.split(":")
+        if parts.len() != 7 { continue }
+        let uid = number(parts[2])
+        if uid >= 1000 && uid < 60000 { add(mut rows, parts[0], parts[6], "Local accounts") }
+    }
+}
+
+priv fn upgrades(mut rows: Vec<Row>, text: str) {
+    let lines = text.lines()
+    for i in 0..std.num.min(200, lines.len()) {
+        let line = lines[lines.len()-1-i]
+        if !line.contains(" upgraded omarchy (") || line.len() < 11 { continue }
+        if !line.is_char_boundary(1) || !line.is_char_boundary(11) { continue }
+        let parts = line.split(" upgraded ")
+        add(mut rows, line[1..11].clone(), parts[parts.len()-1], "Omarchy update history")
+    }
+}
+
+priv fn network(mut rows: Vec<Row>) needs { std.sys.Fs, std.sys.Process } {
+    option(mut rows, "DNS provider", "dns", query("omarchy-dns"), ["DHCP","Cloudflare","Google","AliDNS"])
+    add(mut rows, "Host name", read("/proc/sys/kernel/hostname"))
+    for line in query("nmcli", ["-t","-f","DEVICE,TYPE,STATE","device"]).lines() {
+        let parts = std.text.splitn(line, ":", 2)
+        if parts.len() == 2 && parts[0] != "lo" {
+            add(mut rows, parts[0], parts[1].replace(":", " · "), "Interfaces")
+        }
+    }
+    for line in query("nmcli", ["-g","IP4.DNS","device","show"]).lines() {
+        if !line.is_empty() { add(mut rows, "DNS", line, "Name servers") }
+    }
+    for line in query("nmcli", ["-t","-f","TYPE,NAME","connection","show"]).lines() {
+        let parts = std.text.splitn(line, ":", 2)
+        if parts.len() == 2 && (parts[0] == "vpn" || parts[0] == "wireguard") {
+            add(mut rows, parts[0], parts[1], "VPN profiles")
+        }
+    }
+}
+
+priv fn capitalize(s: str) -> str {
+    if s.is_empty() || !s.is_char_boundary(1) { return s.clone() }
+    "${std.text.upper(s[0..1])}${s[1..s.len()]}"
+}
+
+priv fn disk(mut rows: Vec<Row>, item: std.json.Value, depth: u64) {
+    if depth > 32 { return }
+    let values: Vec<str> = []
+    for key in ["size", "fstype", "mountpoint", "fsuse%"] {
+        let value = field(item, key)
+        if !value.is_empty() { values.push(move value) }
+    }
+    add(mut rows, field(item, "name"), std.text.join(values, " · "), capitalize(field(item, "type")))
+    if item.get_view("children") is .Some(children) {
+        for i in 0..children.len() {
+            if children.at_view(i) is .Some(child) { disk(mut rows, child, depth + 1) }
+        }
+    }
+}
+
+priv fn snapshot(page: str, home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let rows: Vec<Row> = []
+    match page {
+        "outputs" => outputs(mut rows, home),
+        "defaults" => defaults(mut rows, home),
+        "agents" => agents(mut rows, home),
+        "idle" => flags(mut rows, home, true),
+        "tweaks" => flags(mut rows, home, false),
+        "style" => style(mut rows, home),
+        "services" => services(mut rows, home),
+        "hardware" => hardware(mut rows),
+        "drivers" => drivers(mut rows),
+        "network" => network(mut rows),
+        "accounts" => accounts(mut rows),
+        "startup" => file_list(mut rows, home, true),
+        "hooks" => file_list(mut rows, home, false),
+        "system" => {
+            add(mut rows, "Omarchy", query("omarchy", ["version"]))
+            add(mut rows, "Kernel", read("/proc/sys/kernel/osrelease"))
+            add(mut rows, "Release channel", query("omarchy-channel-current"))
+            add(mut rows, "Theme", query("omarchy-theme-current"))
+            for key in ["XDG_SESSION_TYPE","XDG_CURRENT_DESKTOP","LANG","SHELL"] {
+                add(mut rows, key, env(key), "Environment")
+            }
+            upgrades(mut rows, excerpt("/var/log/pacman.log", 131072, true) ?? "")
+            editor(mut rows, home, "Environment", "hypr/envs.lua")
+        },
+        "region" => {
+            add(mut rows, "Language", query("omarchy-language"))
+            add(mut rows, "Locale", env("LANG"))
+            add(mut rows, "Time zone", query("timedatectl", ["show","-p","Timezone","--value"]))
+            add(mut rows, "Region", query("omarchy-region"))
+            add(mut rows, "Date format", query("date", ["+%x"]))
+        },
+        "software" => {
+            let labels = ["Installed", "Explicit installs", "Foreign packages"]
+            let flags = ["-Qq", "-Qeq", "-Qmq"]
+            for i in 0..labels.len() {
+                let data = query("pacman", [flags[i].clone()])
+                add(mut rows, labels[i], if data.is_empty() { "" } else { "${data.lines().len()}" })
+            }
+        },
+        "capture" => {
+            for name in names("/sys/class/video4linux") {
+                let path = "/sys/class/video4linux/$name/name"
+                if name.starts_with("video") && exists(path) { add(mut rows, name, read(path), "Video devices") }
+            }
+            for label in ["Pictures","Videos"] {
+                add(mut rows, label, query("xdg-user-dir", [std.text.upper(label)]).replace(home, "~"))
+            }
+        },
+        "security" => {
+            for name in ["sshd","firewalld","ufw","fprintd"] {
+                add(mut rows, name, query("systemctl", ["show", name.clone(), "--property=ActiveState", "--value"]), "Services")
+            }
+            add(mut rows, "Kernel lockdown", read("/sys/kernel/security/lockdown"))
+            add(mut rows, "Session", env("XDG_SESSION_TYPE"))
+        },
+        "plugins" => {
+            for item in array(query("omarchy-plugin-list", ["--json"])) {
+                let enabled = (item.get("enabled") ?? .Null).as_bool() ?? false
+                add(mut rows, field(item, "id"), if enabled { "Enabled" } else { "Disabled" }, "Installed plugins")
+            }
+        },
+        "spaces" => {
+            let spaces = array(query("hyprctl", ["-j", "workspaces"]))
+            spaces.sort_by_key { w => (w.get("id") ?? .Null).as_i64() ?? 0 }
+            for w in spaces {
+                let id = (w.get("id") ?? .Null).as_i64() ?? 0
+                if id <= 0 { continue }
+                let count = (w.get("windows") ?? .Null).as_u64() ?? 0
+                add(mut rows, "Desktop $id", "${field(w, "monitor")} · $count windows")
+            }
+        },
+        "bindings" => {
+            let info = std.json.Value.parse(query("hyprctl", ["-j","devices"])) ?? .Null
+            if info.get_view("keyboards") is .Some(keys) {
+                for i in 0..keys.len() {
+                    if keys.at_view(i) is .Some(device) {
+                        add(mut rows, field(device, "name"), field(device, "active_keymap"), "Keyboard layouts")
+                    }
+                }
+            }
+            editor(mut rows, home, "Key bindings", "hypr/bindings.lua")
+            editor(mut rows, home, "Input configuration", "hypr/input.lua")
+        },
+        "disks" => {
+            let info = std.json.Value.parse(query("lsblk", ["-J","-o","NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,FSUSE%"])) ?? .Null
+            if info.get_view("blockdevices") is .Some(items) {
+                for i in 0..items.len() {
+                    if items.at_view(i) is .Some(item) && field(item, "type") != "loop" { disk(mut rows, item, 0) }
+                }
+            }
+        },
+        _ => {},
+    }
+    rows
+}
+
+test "recent upgrades keep newest first" {
+    let rows: Vec<Row> = []
+    upgrades(mut rows, "[2026-10-12] upgraded omarchy (1 -> 2)\n[2026-10-13] upgraded omarchy (2 -> 3)")
+    assert rows.len() == 2
+    assert rows[0].title == "2026-10-13"
+}

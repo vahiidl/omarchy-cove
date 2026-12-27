@@ -13,6 +13,10 @@ Arc Light, Arc Dark, Gold, Lake, Coast and Prism are original procedural illustr
 
 The desktop and Settings videos and their animated previews show a staged session with Cove UI and artificial entries. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.
 
+## Arc intros
+
+Run `node tools/art/wallpapers.mjs --intros` with FFmpeg and librsvg to regenerate just the two silent clips in `assets/intros`. The layers come from the same vector artwork as the stills. Each clip ends at the original composition after 144 frames at 60 fps, rendered at 2560 × 1440. Omarchy then displays the 3840 × 2160 PNG.
+
 ## Wallpaper previews
 
 The five JPEGs under `assets/previews` are small copies of Arc Light, Arc Dark, Gold, Lake and Coast. WallpaperChoices.qml uses them for the preset grid. Applying an image still uses the original 4K PNG. Regenerate them from the project root after changing those originals.

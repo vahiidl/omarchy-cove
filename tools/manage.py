@@ -28,13 +28,27 @@ def preflight(root):
     return reply
 
 
-def stage_runtime(stage):
+def stage_runtime(stage, *, native_binary=None):
     for name in FILES:
         source = ROOT / name
         if source.resolve() != source or not source.is_file():
             raise ValueError(f"Missing file or link in archive: {name}")
         (stage / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, stage / name)
+    switch = stage/"ui/Backend.js"
+    backend = switch.read_text()
+    if native_binary is not None:
+        if backend.count("const useBlood = false") != 1:
+            raise ValueError("Build from the portable checkout.")
+        switch.write_text(backend.replace("const useBlood = false","const useBlood = true"))
+    elif "const useBlood = true" in backend:
+        native_binary = ROOT/"cove-native"
+    if native_binary is not None:
+        if (native_binary.resolve() != native_binary or not native_binary.is_file()
+                or not os.access(native_binary, os.X_OK)):
+            raise ValueError("Rebuild the local Blood helper before staging.")
+        shutil.copyfile(native_binary, stage/"cove-native")
+        (stage/"cove-native").chmod(0o755)
     run("omarchy", "plugin", "validate", stage)
 
 
@@ -145,7 +159,8 @@ def update():
 # Runtime tree digests cover both file names and bytes. Never overlay a
 # checkout, a custom build, or local edits with a manual release.
 # The first local 0.23.2 build predates the new gallery and manual.
-PREVIOUS={"844675283bcbf58d56bb1b3bf6e7e33bcc5dac8385b853589abb6a8f6eb72adb",
+PREVIOUS={"0109ed7ba047e60d2a5d2c72d103633de69dd84aec235d60ece86785b05f33e4",
+          "844675283bcbf58d56bb1b3bf6e7e33bcc5dac8385b853589abb6a8f6eb72adb",
           "af44311f0a84ba5b88da0db887939fd1297e0c1f5bbd4f52e207c273efcb6493",
           "304d9a41e99154ca38e2a84c61d123c7ad68bee98e1faad251b6c67e2b6f3aec",
           "3c346661d70235c20e63787995c9b18e6466ef297e42d9bae9d9414f7179512e",
@@ -163,11 +178,17 @@ def update_local():
         raise ValueError("Use the native update command for a checkout.")
     before=fingerprint(TARGET)
     if before not in PREVIOUS:
-        raise ValueError("Expected unmodified Cove 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1 or the initial 0.23.2. Compare your local files before updating.")
+        raise ValueError("Expected an unmodified known Cove installation through 0.24.0. Compare your local files before updating.")
     preflight(ROOT)
     with tempfile.TemporaryDirectory(dir=TARGET.parent.parent) as temp:
         stage=Path(temp)/ID
         stage_runtime(stage)
+        # Preserve empty sandbox mount points so entering the workspace
+        # does not retrigger the shell's plugin watcher on every command.
+        for name in (".agents",".aws",".codex"):
+            directory=TARGET/name
+            if not directory.is_symlink() and directory.is_dir() and not any(directory.iterdir()):
+                (stage/name).mkdir(mode=0o700)
         begin("manual",before,fingerprint(stage))
         if fingerprint(TARGET)!=before:
             raise ValueError("Files changed during staging. Review the private backup.")

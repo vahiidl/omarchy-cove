@@ -62,12 +62,17 @@ printf '#!/bin/sh\ntouch "$HOME/launched"\n' > "$HOME/bin/stub"
 chmod +x "$HOME/bin/"*
 cp FileStack.qml Dock.qml DockOrder.qml Motion.qml "$HOME/lab/"
 cp -r ui icons assets "$HOME/lab/"
+if [[ ${COVE_TEST_NATIVE:-0} == 1 ]]; then
+    cp dist/native/vahid.cove/cove-native "$HOME/lab/"
+    cp dist/native/vahid.cove/ui/Backend.js "$HOME/lab/ui/"
+fi
 if [[ ${1:-} == --showcase ]]; then shift; source tests/showcase.sh; fi
 if [[ ${1:-} == --welcome ]]; then shift; source tests/welcome-smoke.sh; fi
 if [[ ${1:-} == --bench ]]; then shift; source tests/bench.sh; fi
 if [[ ${1:-} == --bar ]]; then shift; source tests/bar-smoke.sh; fi
 if [[ ${1:-} == --privacy ]]; then shift; source tests/privacy-smoke.sh; fi
 if [[ ${1:-} == --mixer ]]; then shift; source tests/mixer-smoke.sh; fi
+if [[ ${1:-} == --lock ]]; then shift; source tests/lock-smoke.sh; fi
 if [[ ${1:-} == --icons ]]; then shift; source tests/icons-smoke.sh; fi
 if [[ ${1:-} == --multi ]]; then shift; source tests/multi-smoke.sh; fi
 if [[ ${1:-} == --actions ]]; then shift; source tests/action-smoke.sh; fi

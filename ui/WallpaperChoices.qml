@@ -40,7 +40,8 @@ Column {
                 x: 11; width: parent.width-22; y: 39; height: 39
                 color: gallery.pending ? gallery.prefs.accent : gallery.prefs.muted
                 text: gallery.pending ? qsTr("Preview · Apply to set") : gallery.external ? gallery.externalGroup :
-                    gallery.prefs.wallpaper === 5 ? (gallery.prefs.dark ? qsTr("Using Arc Dark") : qsTr("Using Arc Light")) : qsTr("Cove wallpapers")
+                    gallery.prefs.wallpaper === 5 ? (gallery.prefs.dark ? qsTr("Arc Dark · Intro") : qsTr("Arc Light · Intro")) :
+                    gallery.prefs.wallpaper >= 3 ? qsTr("Includes an intro") : qsTr("Cove wallpapers")
             }
         }
     }

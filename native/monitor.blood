@@ -1,0 +1,139 @@
+namespace cove
+
+@derive(Copy)
+priv struct Ticks { total: u64, idle: u64 }
+priv struct Sample {
+    time: u64,
+    cpu: Map<str, Ticks> = Map.new(),
+    bytes: Vec<u64> = [0, 0, 0, 0],
+}
+
+priv fn sample(cores: bool, rates: bool) -> Sample needs { std.sys.Fs, std.sys.Clock } {
+    let now = Sample { time: std.sys.Clock.now() }
+    for line in read("/proc/stat").lines() {
+        if !line.starts_with("cpu") { break }
+        let fields = std.text.split_whitespace(line)
+        if fields.len() < 6 { continue }
+        let sum: u64 = 0
+        for i in 1..std.num.min(9, fields.len()) { sum += number(fields[i]) }
+        now.cpu.insert(fields[0].clone(), Ticks { total: sum, idle: number(fields[4]) + number(fields[5]) })
+        if !cores { break }
+    }
+    if !rates { return now }
+    for line in read("/proc/net/dev").lines() {
+        let pair: Option<std.text.Pair> = try std.text.split_once(line, ":")
+        let .Some(parts) = pair else { continue }
+        if parts.before.trim() == "lo" { continue }
+        let fields = std.text.split_whitespace(parts.after)
+        if fields.len() < 9 { continue }
+        now.bytes[0] += number(fields[0])
+        now.bytes[1] += number(fields[8])
+    }
+    for line in read("/proc/diskstats").lines() {
+        let fields = std.text.split_whitespace(line)
+        if fields.len() < 10 { continue }
+        let name = fields[2]
+        if name.starts_with("loop") || name.starts_with("dm-") || name.starts_with("ram") { continue }
+        if !exists("/sys/block/$name") { continue }
+        now.bytes[2] += number(fields[5]) * 512
+        now.bytes[3] += number(fields[9]) * 512
+    }
+    now
+}
+
+priv fn cpu_level(old: Ticks, now: Ticks) -> Option<f64> {
+    if now.total <= old.total || now.idle < old.idle { return .None }
+    let busy = 1.0 - (now.idle - old.idle).to_f64() / (now.total - old.total).to_f64()
+    .Some(std.num.clamp(busy, 0.0, 1.0))
+}
+
+priv fn utilization(mut rows: Vec<Row>, prev: Sample, now: Sample, rates: bool) needs { std.sys.Fs } {
+    let total: u64 = 0
+    let free: u64 = 0
+    for line in read("/proc/meminfo").lines() {
+        let fields = std.text.split_whitespace(line)
+        if fields.len() < 2 { continue }
+        if fields[0] == "MemTotal:" { total = number(fields[1]) }
+        if fields[0] == "MemAvailable:" { free = number(fields[1]); break }
+    }
+    if total > 0 && free <= total {
+        let used = (total - free).to_f64()
+        let value = "${fixed(used / 1048576.0)} of ${fixed(total.to_f64() / 1048576.0)} GiB"
+        rows.push(Row { title: "Memory", value: move value, group: "Resources", level: .Some(used / total.to_f64()) })
+    }
+    for name in now.cpu.keys_view() {
+        let .Some(ticks) = now.cpu.get_view(name) else { continue }
+        let older = prev.cpu.get(name) ?? ticks
+        let level = cpu_level(older, ticks)
+        let value = if level is .Some(rate) { "${fixed(rate * 100.0, 0)}%" } else { "Sampling…" }
+        let title = if name == "cpu" { "Processor" } else { "Core ${name[3..name.len()]}" }
+        let group = if name == "cpu" { "Resources" } else { "Cores" }
+        rows.push(Row { title: move title, value: move value, group: move group, level })
+    }
+    if !rates { return }
+    let labels = ["Download", "Upload", "Disk read", "Disk write"]
+    for i in 0..4 {
+        let value = "Sampling…"
+        if prev.time > 0 && now.time > prev.time {
+            let delta = now.bytes[i] - std.num.min(now.bytes[i], prev.bytes[i])
+            let seconds = std.num.max(0.01, (now.time - prev.time).to_f64() / 1000000000.0)
+            value = "${fixed(delta.to_f64() / seconds / 1048576.0, 2)} MiB/s"
+        }
+        add(mut rows, labels[i], value, "Throughput")
+    }
+}
+
+priv fn sensors(mut rows: Vec<Row>) needs { std.sys.Fs } {
+    let count: u64 = 0
+    for device in names("/sys/class/hwmon") {
+        let dir = "/sys/class/hwmon/$device"
+        for file in names(dir) {
+            if !file.starts_with("temp") || !file.ends_with("_input") { continue }
+            if count >= 32 { return }
+            count += 1
+            let temp = std.num.parse_i64(read("$dir/$file")) ?? -30000
+            if temp <= -30000 || temp >= 180000 { continue }
+            let label = read("$dir/${file.replace("_input", "_label")}")
+            if label.is_empty() { label = read("$dir/name") }
+            add(mut rows, label, "${fixed(temp.to_f64() / 1000.0)} °C", "Sensors")
+        }
+    }
+}
+
+priv fn monitor(detail: str) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let prev = Sample { time: 0 }
+    let rows = Vec.with_capacity<Row>(64)
+    // The full stream is useful for comparisons. The UI requests only its
+    // current tab and always needs the aggregate CPU for the history graph.
+    let all = detail.is_empty()
+    let rates = all || detail == "resources"
+    let cores = all || detail == "cores"
+    let uid = if all || detail == "processes" { query("id", ["-u"]) } else { "" }
+    loop {
+        let now = sample(cores, rates)
+        rows.clear()
+        utilization(mut rows, prev, now, rates)
+        if all || detail == "sensors" { sensors(mut rows) }
+        if !uid.is_empty() {
+            let lines = query("ps", ["-u", uid.clone(), "-o", "rss=,comm=", "--sort=-rss"]).lines()
+            for i in 0..std.num.min(10, lines.len()) {
+                let item: Option<std.text.Pair> = try std.text.split_once(lines[i].trim(), " ")
+                if item is .Some(p) {
+                    add(mut rows, p.after.trim(), "${fixed(number(p.before).to_f64() / 1024.0)} MiB", "Largest processes")
+                }
+            }
+        }
+        emit("monitor", rows)?
+        let delay: i64 = if prev.time == 0 { 280 } else { 2000 }
+        prev = move now
+        std.time.sleep(std.time.millis(delay))
+    }
+}
+
+test "CPU hotplug and counter reset produce a warmup, never unsigned underflow" {
+    let old = Ticks { total: 20, idle: 5 }
+    let now = Ticks { total: 40, idle: 10 }
+    assert cpu_level(old, now) == .Some(0.75)
+    assert cpu_level(now, old).is_none()
+    assert cpu_level(now, now).is_none()
+}

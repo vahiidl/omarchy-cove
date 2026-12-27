@@ -33,7 +33,7 @@ omarchy agent look plugin . --set 'settings={"control":"settings","inlineTray":t
 omarchy agent look plugin . --set opened=true --out "$work/open.png"
 if [[ ${1:-} == --capture ]]; then
     mkdir -p docs/captures
-    cp "$work"/{general,general-dark,apps,support,network,privacy,profiles,recovery,monitor,defaults}.png docs/captures/
+    cp "$work"/{dns-light,dns-dark,general,general-dark,apps,support,network,privacy,profiles,recovery,monitor,defaults}.png docs/captures/
     cp "$work"/studio*.png "$work/diagnostics.png" "$work/bar.png" "$work/status.png" "$work/library.png" "$work/controls.png" "$work/dock-settings.png" docs/captures/
     cp "$work/compact.png" docs/captures/compact-settings.png
     cd docs/captures

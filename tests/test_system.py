@@ -299,6 +299,34 @@ class DesktopTest(unittest.TestCase):
         c.main("restore",{})
         self.assertEqual(json.loads(c.SHELL.read_bytes()),self.orig)
 
+    def test_status_roundtrip(self):
+        c=self.c
+        native=[{"id":"omarchy.agents"},{"id":"omarchy.indicators","items":["StayAwake"]}]
+        marks=[{"id":"omarchy.weather","units":"celsius"},{"id":"harshith.system-monitor","barMode":"Adaptive"},
+               {"id":"omarchy.keyboard-layout"}]
+        self.orig["bar"]["layout"]["right"].extend(native+marks)
+        c.SHELL.write_bytes(c.encode(self.orig))
+        c.main("enable",{})
+        shell=json.loads(c.SHELL.read_bytes())
+        bar=shell["bar"]
+        self.assertEqual(bar["layout"]["right"][-1]["statusItems"],marks)
+        bar["layout"]=c.unpack_status(bar["layout"])
+        c.SHELL.write_bytes(c.encode(shell))
+        c.main("upgrade",{})
+        packed=json.loads(c.SHELL.read_bytes())["bar"]["layout"]
+        self.assertEqual(packed["right"][-1]["statusItems"],marks)
+        self.assertIn(native[0],packed["right"])
+        c.main("customize",{"nativeMonitor":True})
+        self.assertIn(marks[1],json.loads(c.SHELL.read_bytes())["bar"]["layout"]["right"])
+        c.main("customize",{"nativeMonitor":False})
+        c.main("customize",{"menuOrder":["w:omarchy.weather:1","w:omarchy.keyboard-layout:1","c:controls"],
+                            "menuModes":{"w:omarchy.weather:1":"drawer"}})
+        self.assertEqual(json.loads(c.SHELL.read_bytes())["bar"]["layout"]["tray"][0]["statusItems"],marks[:1])
+        c.main("apply",{"compactStatus":False})
+        self.assertIn(marks[0],json.loads(c.SHELL.read_bytes())["bar"]["layout"]["tray"])
+        c.main("restore",{})
+        self.assertEqual(json.loads(c.SHELL.read_bytes()),self.orig)
+
     def test_workspace_widget_upgrade(self):
         c=self.c
         original=self.orig["bar"]["layout"]
@@ -883,6 +911,30 @@ assert(command=="omarchy-shell coveDesktop overview")
                 self.assertEqual(set(data["apps"]),{"one","flatpak-org.example.Two"})
                 self.assertEqual(len(set(data["icons"].values())),2)
                 with self.assertRaises(FileExistsError): tiles.build(None,c.HOME/"icons")
+
+    def test_arc_upgrade_and_palette_ownership(self):
+        c=self.c
+        c.main("enable",{})
+        mode=(c.CURRENT/"theme.name").read_text().strip()
+        folder=c.CONFIG/"themes"/mode
+        clip=folder/"backgrounds/intros/arc-dark.mp4"
+        clip.unlink()
+        undo=c.upgrade_palette(mode)
+        self.assertEqual(clip.read_bytes(),(c.ROOT/"assets/intros/arc-dark.mp4").read_bytes())
+        undo()
+        self.assertFalse(clip.exists())
+        clip.write_bytes(b"custom")
+        c.upgrade_palette(mode)
+        self.assertEqual(clip.read_bytes(),b"custom")
+        target=c.CURRENT/"theme/shell.toml"
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes((folder/"shell.toml").read_bytes())
+        self.assertTrue(c.lock_status().startswith("Cove "))
+        (c.CONFIG/"shell.toml").write_text('[lock]\ntext = "#eeeeee"\n')
+        self.assertEqual(c.lock_status(),"User overrides")
+        (folder/"shell.toml").write_text("# custom")
+        with self.assertRaisesRegex(ValueError,"Custom"):
+            c.upgrade_palette(mode)
 
     def test_lock_palette(self):
         import tomllib

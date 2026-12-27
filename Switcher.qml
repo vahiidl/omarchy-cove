@@ -6,10 +6,12 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Hyprland
+import "ui/Backend.js" as Backend
 import "ui" as CoveUi
 import "ui/WindowModel.js" as Windows
 import "ui/AppIcon.js" as Icons
 import "ui/SwitchModel.js" as SwitchModel
+import "ui/NoticeModel.js" as Notices
 
 Item {
     id: root
@@ -126,7 +128,7 @@ Item {
     property var defaults: ({})
     Process {
         running: root.ownDock
-        command: ["python3","-B",decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//, "")), "launchers"]
+        command: Backend.read(decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//, "")), "launchers")
         stdout: StdioCollector { onStreamFinished: root.defaults = root.parse(text) }
     }
     readonly property var iconCache: {
@@ -184,6 +186,8 @@ Item {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (root.current>=0 && ["workspacev2","focusedmon","monitorremoved","configreloaded"].includes(event.name))
+                root.cancel()
             if (event.name==="openwindow" && root.ownDock && !root.locked && (root.studio.assign || root.studio.rules)) {
                 const address=Windows.address({address:String(event.data).split(",")[0]})
                 if (address) {
@@ -268,10 +272,18 @@ Item {
         DesktopFiles { host: root }
     }
     readonly property var dashboard: dashboardLoader.item
+    readonly property bool statusMonitor: ["right","tray"].some(section=>
+        shellConfig.bar?.layout?.[section]?.some(row=>row.id==="vahid.cove" &&
+            row.statusItems?.some(mark=>mark.id==="harshith.system-monitor")))
+    readonly property bool widgetsVisible: !!prefs.desktopWidgets && !privateSession
     LazyLoader {
         id: dashboardLoader
-        active: root.ownDock && !!root.prefs.desktopWidgets && !root.privateSession
-        Dashboard { studio: root.studio; weather: !!root.prefs.weatherWidget }
+        active: root.ownDock && !root.locked && (root.widgetsVisible || root.statusMonitor)
+        Dashboard {
+            studio: root.widgetsVisible ? root.studio : ({})
+            weather: root.widgetsVisible && !!root.prefs.weatherWidget
+            statusMonitor: root.statusMonitor
+        }
     }
     Variants {
         model: root.ownDock && root.prefs.desktopWidgets && !root.privateSession ? Quickshell.screens : []
@@ -308,8 +320,37 @@ Item {
     }
     LazyLoader {
         id: liveNotices
-        active: root.ownDock && !root.privateSession && root.prefs.dockBadges!==false
-        WatchedFile { path: root.home+"/.local/state/omarchy/notifications/live.json" }
+        active: root.ownDock && !root.privateSession && (root.prefs.dockBadges!==false || root.prefs.noticeHistory===true)
+        WatchedFile {
+            path: root.home+"/.local/state/omarchy/notifications/live.json"
+            onTextChanged: root.queueArchive()
+            Component.onCompleted: root.queueArchive()
+        }
+    }
+    // Let Omarchy archive its own notifications. The IPC matches substrings,
+    // so re-check the live rows before each request and never use dismissAll.
+    property var archiveAttempts: []
+    readonly property bool collectCrashes: ownDock && !privateSession && !locked && prefs.noticeHistory===true && !studio.nativeCrashes
+    onCollectCrashesChanged: if (collectCrashes) Qt.callLater(queueArchive)
+    function queueArchive() {
+        if (!archiveDelay.running && !archive.running) archiveDelay.start()
+    }
+    Timer {
+        id: archiveDelay
+        interval: 120
+        onTriggered: {
+            if (!root.collectCrashes) return
+            const targets=Notices.archiveTargets(liveNotices.item?.text)
+            const next=targets.find(t=>!root.archiveAttempts.includes(t.id))
+            if (!next) return
+            root.archiveAttempts=root.archiveAttempts.concat(targets.filter(t=>t.title===next.title).map(t=>t.id)).slice(-100)
+            archive.command=["omarchy-shell","notifications","dismiss",next.title]
+            archive.running=true
+        }
+    }
+    Process {
+        id: archive
+        onExited: archiveDelay.restart()
     }
     readonly property var badges: {
         if (privateSession) return new Map()
@@ -344,6 +385,11 @@ Item {
             else cacheCheck.running=true
         }
     }
+    FileView {
+        id: lastWarning
+        path: root.home+"/.local/state/omarchy/cove/font-warning-ms"
+        blockAllReads: true; blockWrites: true; printErrors: false
+    }
     Process {
         id: cacheCheck
         property bool reported: false
@@ -354,7 +400,12 @@ Item {
                 if (state==="clear") cacheCheck.reported=false
                 if (state!=="conflict" || cacheCheck.reported || !root.ownDock) return
                 cacheCheck.reported=true
-                Quickshell.execDetached(["notify-send","-a","Cove",qsTr("Some apps may show missing text"),qsTr("Open Cove Settings → Diagnostics → Cove Checks to back up and repair the font index.")])
+                const age=Date.now()-Number(lastWarning.text())
+                if (age>=0 && age<86400000) return
+                lastWarning.setText(String(Date.now()))
+                Quickshell.execDetached(["omarchy-notification-send","--app-name","Cove","-u","normal",
+                    qsTr("Some apps may show missing text"),qsTr("Open Cove Settings → Diagnostics → Cove Checks to back up and repair the font index."),
+                    "--exec","omarchy-shell","coveSettings","show","checks"])
             }
         }
     }
@@ -420,6 +471,7 @@ Item {
         target: "coveDesktop"
         function action(name: string): void { root.cornerAction(name,Hyprland.focusedMonitor?.activeWorkspace?.id || 1) }
         function overview(): void { root.showOverview("") }
+        function cancelSwitch(): void { root.cancel() }
         function focusFor(minutes: int): void {
             if (!root.ownDock || root.locked || ![15,30,60,120].includes(minutes)) return
             deadline.setText(String(Date.now()+minutes*60000))
@@ -444,11 +496,13 @@ Item {
     property var apps: []
     property var history: []
     property int current: -1
+    readonly property bool switching: current>=0 && current<apps.length && !locked
     readonly property bool locked: !!shell && shell.sessionLocked
     readonly property var focused: Hyprland.activeToplevel
     readonly property string activeAddress: focused ? focused.address : ""
     property var recentApps: []
     onActiveAddressChanged: {
+        if (current>=0) cancel()
         if (!activeAddress || locked) return
         history=SwitchModel.remember(history,activeAddress)
         const id=focused?.wayland?.appId || focused?.lastIpcObject?.class
@@ -499,6 +553,7 @@ Item {
     function cancel() {
         current = -1
         expiry.stop()
+        apps = []
     }
     function commit() {
         const chosen = apps[current]
@@ -530,7 +585,9 @@ Item {
             return
         }
     }
-    Timer { id: expiry; interval: 15000; onTriggered: root.cancel() }
+    // Never let an omitted Alt release strand either layer. Pointer motion
+    // cannot extend the deadline and a late release has no target to activate.
+    Timer { id: expiry; interval: 2500; onTriggered: root.cancel() }
     GlobalShortcut { appid: "cove"; name: "next"; description: "Next app"; onPressed: root.step(1) }
     GlobalShortcut { appid: "cove"; name: "previous"; description: "Previous app"; onPressed: root.step(-1) }
     GlobalShortcut { appid: "cove"; name: "commit"; description: "Switch app"; onPressed: root.commit(); onReleased: root.commit() }
@@ -539,7 +596,7 @@ Item {
     PanelWindow {
         id: peek
         screen: overlay.screen
-        visible: root.current>=0 && root.previewsAllowed && !!client?.wayland
+        visible: root.switching && root.previewsAllowed && !!client?.wayland
         WlrLayershell.namespace: "cove-preview"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -573,7 +630,7 @@ Item {
     PanelWindow {
         id: overlay
         screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) || Quickshell.screens[0]
-        visible: root.current >= 0 && !root.locked
+        visible: root.switching
         WlrLayershell.namespace: "cove-switcher"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None

@@ -58,6 +58,9 @@ pointer() { echo "$*" >&3; sleep .13; }
 click() { pointer set "$1" "$2"; pointer press "$3"; pointer release "$3"; sleep .17; }
 menu() { [[ $(grep 'MENU' "$HOME/log" | tail -1) == *"MENU $1" ]]; }
 # Three app slots followed by Downloads and Trash. The last app is an extra window.
+pointer set 409 728
+sleep .35
+grim "$HOME/magnified.png"
 pointer set 629 728
 sleep .35
 grim "$HOME/before.png"
@@ -130,6 +133,14 @@ import sys
 home=Path(sys.argv[1])
 def shelf(name):
     return Image.open(home/name).crop((0,695,1024,768)).convert("RGB")
+# The badge must translate with the can when a nearby app magnifies.
+def badge_center(path):
+    img=shelf(path)
+    pixels=[x for x in range(600,698) for y in range(73)
+            if sum(abs(a-b) for a,b in zip(img.getpixel((x,y)),(75,100,126))) < 5]
+    assert len(pixels)>20, path
+    return sum(pixels)/len(pixels)
+assert badge_center("magnified.png")-badge_center("before.png")>10
 assert not ImageChops.difference(shelf("before.png"),shelf("trash.png")).getbbox()
 assert not ImageChops.difference(shelf("before-downloads.png"),shelf("after-downloads.png")).getbbox()
 PY

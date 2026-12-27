@@ -90,7 +90,8 @@ Item {
     }
     Component {
         id: menuControl
-        ComboBox {
+        Picker {
+            prefs: row.prefs
             id: picker
             objectName: row.key
             Accessible.name: row.title
@@ -109,7 +110,7 @@ Item {
                 border.color: row.prefs.accent
             }
             contentItem: Ink {
-                text: picker.displayText
+                text: picker.displayText; color: row.prefs.ink
                 horizontalAlignment: Text.AlignRight
                 Rectangle {
                     visible: row.swatch
@@ -123,14 +124,6 @@ Item {
                 }
             }
             indicator: Chevron { ink: row.prefs.muted }
-            delegate: ItemDelegate {
-                id: choice
-                required property string modelData
-                required property int index
-                width: picker.width
-                highlighted: picker.highlightedIndex === index
-                contentItem: Ink { text: choice.modelData }
-            }
         }
     }
 }

@@ -14,7 +14,7 @@ For a Git-managed installation, use `omarchy plugin add https://github.com/vahii
 
 ## Updates
 
-For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1 or the initial 0.23.2 runtime, verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
+For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1, the initial 0.23.2 runtime or the local 0.24.0 Blood build, verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
 
 An interrupted update leaves a marker at ~/.local/state/omarchy/cove-update-pending.json. Keep it with the matching before-cove-update-* folder. For a manual release run `python3 -B tools/manage.py resume` from the same unpacked folder. For a native checkout run it from the installed checkout. Resume checks the current files and uses current preferences. If the original version is still present, resume clears the marker and you can retry the update. If unexpected files or edits are reported, compare them privately before retrying. Never overwrite newer configuration with the snapshot.
 

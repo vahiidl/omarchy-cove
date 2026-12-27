@@ -1,5 +1,21 @@
 # Changes
 
+## 0.24.1 · Notifications, menus and Arc intros
+
+- Open a notification directly, including older links and Cove font warnings. Use Show and Show Less to manage the stack.
+- Mark the current selection in Settings menus. Support keyboard navigation and long lists in both appearances.
+- Keep the Trash count attached to its icon during Dock magnification.
+- Play a short intro for Arc Light and Arc Dark when Omarchy allows animations. The desktop settles on the original 4K still.
+- Refresh the native lock field and add a preview in Energy. Cove Checks reports the active lock palette.
+
+## 0.24.0 · Status row and input sources
+
+- Reserve the weather slot while offline and open the drawer at its final width. Keep native agents, indicators and third-party actions in their existing order.
+- Show CPU or memory in a fixed-width readout. Click the language badge to select a configured layout, open emoji, inspect the keyboard or change keyboard settings.
+- Group Omarchy crash reports in Notifications when recent history is enabled. Keep the diagnosis action and an option to retain banners.
+- Cancel stale app switches on focus changes or after 2.5 seconds of inactivity. Limit repeated font warnings across reloads.
+- Add an optional local Blood build with a shared resource sampler. The portable installation still works without a compiler.
+
 ## 0.23.2 · Faster Settings navigation
 
 - Refresh the desktop and Settings demos with two silent 60 fps videos and looping previews.

@@ -1,15 +1,16 @@
 # Let the installed shell supply its other surface defaults.
 [lock]
-background = "#242532"
-background-alpha = 0.75
+background = "#202127"
+background-alpha = 0.84
 text = "#ffffff"
-placeholder = "#f4f5ff"
+placeholder = "#e1e2e8"
 text-error = "#ffb8b2"
 border = "#ffffff"
-border-active = "#c5e1ff"
+border-active = "#ffffffdb #d6e5ff55 #ffffff88 135deg"
 border-error = "#ff6961"
 border-alpha = 0.76
 border-width = 1
+border-error-width = 2
 selection = "#389bff"
 selection-alpha = 0.56
 

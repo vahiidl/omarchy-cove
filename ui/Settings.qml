@@ -330,7 +330,8 @@ Rectangle {
             width: parent.width-x-16
             text: settings.sections[settings.route]
         }
-        ComboBox {
+        Picker {
+            prefs: settings.prefs
             visible: settings.compact
             id: compactPicker
             objectName: "compactPage"

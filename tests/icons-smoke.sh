@@ -95,6 +95,23 @@ ShellRoot {
     }
 }
 QML
+if [[ ${1:-} == --status ]]; then
+    for tool in curl omarchy-menu-emoji omarchy-weather-location omarchy-weather-status; do cp "$HOME/bin/omarchy-shell" "$HOME/bin/$tool"; done
+    cat > "$HOME/bin/hyprctl" <<'STUB'
+#!/bin/sh
+if [ "$2" = devices ]; then
+    echo '{"keyboards":[{"name":"lab-keyboard","layout":"us,ir","main":true,"active_keymap":"English (US)","active_layout_index":0}]}'
+elif [ "$1" = switchxkblayout ]; then
+    echo "$*" >> "$HOME/switched"
+else echo '[]'; fi
+STUB
+    sed -i -e 's/clock:true,time24:true/statusItems:[{id:"harshith.system-monitor"},{id:"omarchy.keyboard-layout"}],clock:true,time24:true/' \
+           -e 's/{id:"other"}\],center:/{id:"vahid.cove",control:"status",statusItems:[{id:"omarchy.weather"}]}],center:/' "$HOME/native/shell.qml"
+    sed -i '/id: panel$/a\        shell: QtObject { property bool sessionLocked: false; function pluginShellForId(id) { return lab } }' "$HOME/native/shell.qml"
+    sed -i '/id: lab$/a\    function serviceFor(id) { return {dashboard:{cpu:[.68],memory:[.46]}} }' "$HOME/native/shell.qml"
+    sed -i \
+           -e '/id: keyboard$/a\            Timer { running: true; interval: 800; onTriggered: console.log("LANGPOS",keyboard.mapToItem(null,keyboard.width*0.5,0).x) }' "$HOME/native/plugin/StatusBar.qml"
+fi
 mkfifo "$HOME/run/actions"; exec 3<>"$HOME/run/actions"
 python3 -B tests/dock-pointer.py &
 mousepid=$!
@@ -106,6 +123,28 @@ sleep 1.4
 kill -0 "$pid"
 ipc report
 grim "$HOME/closed.png"
+if [[ ${1:-} == --status ]]; then
+    tap_at() {
+        echo "set $1 $2" >&3; sleep .08
+        echo "press button1" >&3; sleep .06; echo "release button1" >&3; sleep .38
+    }
+    tap_at "$(awk '/WIDTH/{x=$NF}END{print int(x)+13}' "$HOME/log")" 13
+    ipc report
+    grim "$PWD/dist/status-open.png"
+    lang=$(awk '/LANGPOS/{print int($NF); exit}' "$HOME/log")
+    tap_at "$lang" 13
+    grim "$PWD/dist/status-menu.png"
+    tap_at 852 156
+    grim "$PWD/dist/status-viewer.png"
+    tap_at 527 55
+    tap_at "$lang" 87
+    grep -qx 'switchxkblayout -- lab-keyboard 1' "$HOME/switched"
+    grep -q 'WIDTH .* 27 48 ' "$HOME/log"
+    grep -q 'WIDTH .* 102 48 ' "$HOME/log"
+    if grep -E 'WARN scene:|ERROR scene:|ReferenceError|TypeError|Binding loop|Cannot assign' "$HOME/log"; then exit 1; fi
+    echo 'Weather reserved while offline, keyboard viewer and layout selection passed.'
+    exit 0
+fi
 echo "set 1010 13" >&3; sleep .15
 for button in button1 button2 button3; do
     echo "press $button" >&3; sleep .1; echo "release $button" >&3; sleep .22
@@ -143,7 +182,7 @@ ipc reopen
 settled 2
 grim "$HOME/reopened.png"
 ipc hide
-grep -q 'REVEAL' "$HOME/log"
+if grep -q 'REVEAL' "$HOME/log"; then echo "Drawer exposed an intermediate width"; exit 1; fi
 grep -q 'CARD 0' "$HOME/log"
 ipc remove
 ipc report
@@ -165,7 +204,7 @@ folder=Path(sys.argv[1])
 records=[list(map(float,row.split("WIDTH ")[1].split())) for row in (folder/"log").read_text().splitlines() if "WIDTH " in row]
 closed,opened,again,removed=records
 assert closed==again and closed[0]==opened[0]==removed[0]+27,records
-assert closed[1:3]==[27,0] and opened[1:3]==[108,54] and closed[3]-opened[3]==81,records
+assert closed[1:3]==[27,54] and opened[1:3]==[108,54] and closed[3]-opened[3]==81,records
 a=Image.open(folder/"open.png").convert("RGB")
 b=Image.open(folder/"panel.png").convert("RGB")
 # Check the pinned widget and both system glyphs, excluding the moving clock.

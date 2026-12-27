@@ -53,6 +53,15 @@ Item {
                 c.globalCompositeOperation="source-over"
             }
             switch (glyph.symbol) {
+            case "cloud":
+                c.beginPath()
+                c.moveTo(8,16)
+                c.bezierCurveTo(2,16,2,8,7.5,8)
+                c.bezierCurveTo(9,1,19,1,20.5,8)
+                c.bezierCurveTo(26,8,26,16,20,16)
+                c.closePath()
+                c.fill()
+                break
             case "sun":
                 c.lineWidth=1.65
                 arc(14,10,4)

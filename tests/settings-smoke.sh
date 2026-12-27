@@ -12,6 +12,11 @@ done
 mkdir "$out/lab/plugin" "$out/lab/Commons"
 ln -s /usr/share/omarchy/shell/Commons/WatchedFile.qml "$out/lab/Commons/"
 ln -s "$PWD"/{ui,icons,assets,Wallpapers.qml,Studio.qml,Devices.qml,DeviceControls.qml,SystemHub.qml,manifest.json,cove.py,font_health.py,studio.py} "$out/lab/plugin/"
+if [[ ${COVE_TEST_NATIVE:-0} == 1 ]]; then
+    ln -s "$PWD/dist/native/vahid.cove/cove-native" "$out/lab/plugin/"
+    unlink "$out/lab/plugin/ui"
+    ln -s "$PWD/dist/native/vahid.cove/ui" "$out/lab/plugin/"
+fi
 # Use representative computer and network data, never personal device names.
 sed -e "s|^ROOT = .*|ROOT = Path('$PWD')|" -e 's/if section==7: return.*/if section==7: return {"computer":[{"value":v} for v in ("Desktop","Omarchy","Linux","8-core processor","16 GiB")]}/' \
     -e 's/if section==29:/if section==29: return {"wired":[]}\n    if False:/' settings_data.py > "$out/lab/plugin/settings_data.py"
@@ -107,6 +112,7 @@ ShellRoot {
         }
         Timer {
             property int step: 0
+            property int menuSample: 0
             property int selection: 0
             property int scrollCheck: 0
             property int aboutCheck: 0
@@ -176,6 +182,23 @@ ShellRoot {
                 if (step===cases.length+1) {
                     const picker=lab.descendant(settingsPanel.devices,"choice-dns")
                     if (!picker) return
+                    if (menuSample<4) {
+                        if (menuSample%2===0) {
+                            settingsPanel.prefs.appearance=menuSample===0 ? 1 : 0
+                            picker.popup.open()
+                            menuSample++
+                        } else {
+                            if (!picker.popup.opened || !picker.popup.contentItem.itemAtIndex(3)) throw Error("Missing DNS choices")
+                            stop()
+                            picker.popup.contentItem.grabToImage(result=>{
+                                result.saveToFile(menuSample===1 ? "dns-dark.png" : "dns-light.png")
+                                picker.popup.close()
+                                menuSample++
+                                restart()
+                            })
+                        }
+                        return
+                    }
                     picker.activated(picker.model.indexOf("Google"))
                     lab.descendant(settingsPanel.devices,"confirmNative").click()
                     if (!settingsPanel.writing) throw Error("Native write was not protected")

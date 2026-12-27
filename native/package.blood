@@ -1,0 +1,6 @@
+Package {
+    name: "cove"
+    toolchain: "0.0.24"
+    entry: "cove.main"
+    caps: [.Fs, .Env, .Clock, .Stdio, .Process]
+}

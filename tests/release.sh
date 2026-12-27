@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash tests/check.sh
-for mode in welcome icons mixer privacy context windows bar service launcher menu multi actions overview; do
+bash tests/dock-smoke.sh --icons --status
+for mode in welcome lock icons mixer privacy context windows bar service launcher menu multi actions overview; do
     bash tests/dock-smoke.sh "--$mode"
 done
 bash tests/dock-smoke.sh

@@ -1,0 +1,133 @@
+namespace cove
+
+@derive(std.Json)
+priv struct Field { name: str, value: str }
+
+priv fn cpu_name() -> str needs { std.sys.Fs, std.sys.Process } {
+    for line in read("/proc/cpuinfo").lines() {
+        if line.starts_with("model name") {
+            let pair: Option<std.text.Pair> = try std.text.split_once(line, ":")
+            if pair is .Some(p) { return p.after.trim() }
+        }
+    }
+    query("uname", ["-m"])
+}
+
+priv fn computer(home: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let os = "Linux"
+    for line in read("/etc/os-release").lines() {
+        if line.starts_with("PRETTY_NAME=") { os = line.replace("PRETTY_NAME=", "").replace("\"", "") }
+    }
+    let mem = std.text.split_whitespace(read("/proc/meminfo"))
+    let gib = number(mem.get(1) ?? "0").to_f64() / 1048576.0
+    let disk = std.text.split_whitespace(query("df", ["-B1", "--output=avail,size", home.clone()]))
+    let storage = "Unavailable"
+    if disk.len() >= 4 {
+        let free = number(disk[disk.len()-2]).to_f64() / 1073741824.0
+        let capacity = number(disk[disk.len()-1]).to_f64() / 1073741824.0
+        storage = "${fixed(free)} GiB available of ${fixed(capacity)} GiB"
+    }
+    let fields: Vec<Field> = [
+        Field { name: "Computer", value: read("/proc/sys/kernel/hostname") },
+        Field { name: "Operating system", value: move os },
+        Field { name: "Kernel", value: read("/proc/sys/kernel/osrelease") },
+        Field { name: "Processor", value: cpu_name() },
+        Field { name: "Memory", value: "${fixed(gib)} GiB" },
+        Field { name: "Storage", value: move storage },
+    ]
+    "{\"computer\":${std.json.encode(fields)}}"
+}
+
+priv fn field(item: std.json.Value, key: str) -> str {
+    let .Some(v) = item.get_view(key) else { return "" }
+    v.as_str() ?? ""
+}
+
+priv fn array(data: str) -> Vec<std.json.Value> {
+    std.json.decode<Vec<std.json.Value>>(data) ?? []
+}
+
+priv fn shortcuts(data: str) -> str {
+    let fields: Vec<Field> = []
+    for item in array(data) {
+        let name = field(item, "description")
+        let key = field(item, "key")
+        if name.is_empty() || key.is_empty() { continue }
+        let mask = (item.get("modmask") ?? .Null).as_u64() ?? 0
+        let value = ""
+        if (mask & 64) != 0 { value.push("Super + ") }
+        if (mask & 8) != 0 { value.push("Alt + ") }
+        if (mask & 4) != 0 { value.push("Ctrl + ") }
+        if (mask & 1) != 0 { value.push("Shift + ") }
+        value.push(key)
+        fields.push(Field { name: move name, value: move value })
+    }
+    "{\"shortcuts\":${std.json.encode(fields)}}"
+}
+
+priv fn alias(mut roles: Map<str, str>, role: str, entry: str) {
+    if !entry.ends_with(".desktop") || entry.contains("/") || entry.contains("\n") { return }
+    roles.insert(role.clone(), std.text.strip_suffix(entry, ".desktop") ?? "")
+}
+
+priv fn launchers() -> str needs { std.sys.Process } {
+    let roles: Map<str, str> = Map.new()
+    alias(mut roles, "omarchy-browser", query("omarchy-cmd-default-browser"))
+    let terminal = query("xdg-terminal-exec", ["--print-id"]).split(":")
+    alias(mut roles, "omarchy-terminal", terminal.get(0) ?? "")
+    std.json.encode(roles)
+}
+
+@derive(std.Json)
+priv struct Power { profiles: Vec<str> = [], profile: str = "", stayAwake: bool }
+
+priv fn devices(page: str, output: str, home: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    if page == "7" { return computer(home) }
+    if page == "9" { return shortcuts(query("hyprctl", ["-j", "binds"])) }
+    if page == "10" {
+        let status = query("omarchy-network-wifi", ["status", "--json"])
+        let info = std.json.decode<Map<str, std.json.Value>>(status) ?? Map.new()
+        let radio = (info.get("radio") ?? .Null).as_str() ?? ""
+        let networks = if radio == "on" { query("omarchy-network-wifi", ["list", "--json"]) } else { "[]" }
+        info.insert("networks", std.json.Value.parse(networks) ?? std.json.Value.parse("[]") ?? .Null)
+        return std.json.encode(info)
+    }
+    if page == "12" {
+        let status = query("omarchy-shell", ["nightlight", "status"])
+        let info = std.json.decode<Map<str, std.json.Value>>(status) ?? Map.new()
+        let brightness = if output.is_empty() { "" } else { query("omarchy-brightness-display", ["--monitor", output.clone()]) }
+        info.insert("monitor", .Str(output.clone()))
+        info.insert("brightness", .Str(move brightness))
+        return std.json.encode(info)
+    }
+    if page == "15" {
+        let state = Power { stayAwake: exists("$home/.local/state/omarchy/indicators/stay-awake") }
+        for line in query("omarchy-powerprofiles-list", ["--active-state"]).lines() {
+            let parts = std.text.split_whitespace(line)
+            if parts.is_empty() { continue }
+            state.profiles.push(parts[0].clone())
+            if line.ends_with("\t1") && state.profile.is_empty() { state.profile = parts[0].clone() }
+        }
+        return std.json.encode(state)
+    }
+    if page == "29" {
+        let status = std.json.Value.parse(query("omarchy-network-ethernet", ["status", "--json"])) ?? .Null
+        if status.get_view("interfaces") is .Some(wired) && wired.is_array() {
+            return "{\"wired\":${wired.encode()}}"
+        }
+        return "{\"wired\":[]}"
+    }
+    ""
+}
+
+test "shortcut order and missing descriptions" {
+    let data = r#"[{"description":"Open","key":"E","modmask":69},{"key":"W"}]"#
+    assert shortcuts(data) == r#"{"shortcuts":[{"name":"Open","value":"Super + Ctrl + Shift + E"}]}"#
+}
+
+test "launcher aliases reject paths and multiline entries" {
+    let roles: Map<str, str> = Map.new()
+    alias(mut roles, "browser", "/path/firefox.desktop")
+    alias(mut roles, "terminal", "two\nentries.desktop")
+    assert roles.is_empty()
+}

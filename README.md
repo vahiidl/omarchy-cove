@@ -1,76 +1,48 @@
-<p align="center"><img src="assets/cove.svg" width="92" alt="Cove wave"></p>
-
 # Cove for Omarchy
 
-A glass Dock, Control Center and System Settings for Omarchy. Switch between light and dark, keep your workspace layout and return to the stock desktop whenever you like.
+Cove adds a macOS-inspired Dock, menu bar, Control Center and System Settings to Omarchy. **Super+Space** still opens Omarchy’s launcher.
 
-**0.23.2 beta** · Tested on Omarchy 4.6.3 · [Install](#install) · [User guide](docs/guide.md) · [Changes](CHANGELOG.md)
+**0.24.1 beta** · Tested on Omarchy 4.6.3 · [Install](#install) · [Update](docs/release.md#updates) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-[![Dock magnification, Control Center Activity and switching from dark to light](media/cove.gif)](media/cove.mp4)
+[![Hovering over the Dock, opening Control Center and switching to light mode](media/cove.gif)](media/cove.mp4)
 
-[Watch the desktop demo in 60 fps](media/cove.mp4) · 10 seconds · Silent
+[Desktop video](media/cove.mp4) · [System Settings video](media/settings.mp4) · 10 seconds each, silent, 60 fps
 
-## System Settings
-
-Open About, go Back to General and try a new wallpaper before applying it.
-
-[![Navigating General, returning from About and applying the Lake wallpaper](media/settings.gif)](media/settings.mp4)
-
-[Watch the Settings demo in 60 fps](media/settings.mp4) · 10 seconds · Silent
-
-Both demos use Cove’s QML in an isolated session with sample data, a staged menu bar and a scripted pointer. They show the design and interactions. [Performance measurements](docs/testing.md) are separate.
-
-## Screenshots
+[![Opening About, returning to General and choosing a wallpaper](media/settings.gif)](media/settings.mp4)
 
 | Light | Dark |
 | --- | --- |
-| [![Cove desktop in light mode](media/light.jpg)](media/light.jpg) | [![Cove desktop in dark mode](media/dark.jpg)](media/dark.jpg) |
+| [![Light desktop](media/light.jpg)](media/light.jpg) | [![Dark desktop](media/dark.jpg)](media/dark.jpg) |
 
-### Control Center, Sound and Activity
-
-![Control Center, sound mixer and Activity with a sample clipboard entry](media/controls.png)
-
-### General
-
-![General with a sample machine in the isolated Settings preview](media/general.png)
-
-Press **Ctrl+F** and type “Default Apps” to choose a browser. Use **Diagnostics → Activity Monitor** for live usage. Read [the settings guide](docs/settings.md) for controls, previews and undo.
-
-## What changes
-
-- Hover over a running app and enter its preview. Click to focus or drag toward the left or right edge of the card to send the window to the adjacent numbered desktop. Matching media apps get playback controls.
-- **Control Center → Activity** shows timed Focus, media, upcoming events and recording status. Add text to a temporary shelf or drop local files onto it. Cove reads the clipboard only when you choose **Add clipboard**.
-- Drag apps to reorder them. After removing a pin, hover over the two-second Undo button to keep it available. The Dock shows extra windows on the current workspace by default. Choose all workspaces in Desktop & Dock.
-- Turn on **Privacy & Security → Presentation mode** before sharing to hide Cove window previews, notification content and personal widgets. Other apps and native banners have separate controls.
-- Open **System Settings → Menu Bar** to mix tray apps, widgets and system controls. Pin, hide or move an icon to either end. Choose **Frosted** for blur behind the top bar.
-- Open **Control Center → Sound** for individual playback volume, mute and device switching. Use the main panel for display, Focus, recording and reminders. Select the clock for grouped notifications.
-- Choose six original 4K wallpapers, set up desktop widgets and save profiles. Weather is optional and contacts an external service when enabled.
-- Keep **Super+Space** for Omarchy’s menu. Cove supplies theme colors. Omarchy owns search, actions and updates.
+The demos use sample data and a scripted pointer. [See Control Center](media/controls.png) or [open the General settings screenshot](media/general.png).
 
 ## Install
 
-Cove uses Omarchy’s Quickshell, Hyprland, Python 3, ImageMagick, GIO and xdg-mime. Read the [compatibility notes](docs/release.md) first. Use the standard Omarchy bar, a local background and regular shell.json and hyprland.lua files. Review any plugin before installing it. A plugin runs with your user permissions.
-
-For a new installation, use Omarchy’s plugin manager in an unlocked session. Choose **Left** for the bar widget.
+Start with the standard Omarchy bar, a local wallpaper and regular `shell.json` and `hyprland.lua` files. [Check compatibility](docs/release.md#compatibility) if you’ve customized your shell. Plugins run with your user permissions.
 
 ```bash
 omarchy plugin add https://github.com/vahiidl/omarchy-cove.git --enable
 ```
 
-Alternatively, download the [published 0.22.0 archive and checksum](https://github.com/vahiidl/omarchy-cove/releases/tag/v0.22.0), verify the archive, and run the following from the extracted folder for a manual installation.
+1. Choose **Left** for the bar widget.
+2. Open **Set up Cove**. Review the theme, wallpaper, Dock and shortcuts, including **Alt+Tab**. Cove keeps your workspace layout by default.
+3. Choose **Apply Cove** to back up your settings and switch desktops.
 
-```bash
-python3 -B tools/manage.py install
-```
+Already installed? Follow the [update instructions](docs/release.md#updates).
 
-The manual helper checks compatibility, installs the plugin and enables its bar widget. Use only one installation method. Select **Set up Cove** to review the desktop. **Apply Cove** backs up settings and changes the bar, Dock, theme, window styling and supported shortcuts including Alt+Tab. Keep workspace layout is on by default. You can also keep your wallpaper. The installer refuses an existing plugin. See [updates](docs/release.md#updates) for that case.
+## Try it
+
+- Drag Dock icons to reorder them. Hover over an app to pick a window. **Desktop & Dock** controls whether windows from other workspaces appear.
+- Open **Menu Bar** to pin, hide or reorder tray apps and system controls. Click the clock for grouped notifications.
+- Choose **Control Center → Sound** to adjust one app’s volume. Open **Activity** for timers, upcoming events and the temporary file shelf.
+- Choose **Wallpaper → Follow Appearance** to switch between Arc Light and Arc Dark. Each has a short intro that respects Omarchy’s animation settings.
 
 ## Return to Omarchy
 
-Open **System Settings → Diagnostics → Backups & Recovery → Return to Omarchy**, then select **Restore Omarchy**. If the bar fails, see [recovery](docs/release.md#recovery). After restoration, remove the disabled plugin with `omarchy plugin remove vahid.cove`. Keep your private backup until you have checked your desktop.
+In **System Settings → Diagnostics → Backups & Recovery**, choose **Return to Omarchy**, then **Restore Omarchy**. Check your restored desktop before removing the plugin with `omarchy plugin remove vahid.cove`.
 
-## Help improve Cove
+If the bar won’t open, follow [terminal recovery](docs/release.md#recovery).
 
-Read the [contribution guide](CONTRIBUTING.md) or [report a security issue privately](SECURITY.md). See the [remaining work](docs/roadmap.md), [test results and hardware checklist](docs/testing.md) and [ownership guide](docs/live.md). For missing text, start with the [font check](docs/guide.md#missing-text-in-apps). Report what happened, your versions, scale and a short reproduction. Keep screenshots and logs free of private information.
+[Settings guide](docs/settings.md) · [Optional Blood build](docs/blood.md) · [Testing](docs/testing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-Cove’s original work is [0BSD](LICENSE). Use, copy, modify or redistribute it without giving credit. The [two California photographs](docs/artwork.md) retain their separate CC BY-SA 3.0 terms. This is an independent community project. [Atmos](https://github.com/csfh/atmos) inspired the breadth of System Settings. Cove uses its own implementation and artwork.
+Cove’s original work is [0BSD](LICENSE). The [two California photographs](docs/artwork.md) are CC BY-SA 3.0. [Atmos](https://github.com/csfh/atmos) inspired the range of settings.

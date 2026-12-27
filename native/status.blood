@@ -1,0 +1,60 @@
+namespace cove
+
+// One sample for every output. A menu-only session needs no per-core, disk,
+// network, temperature or process data. Never fork a reader for a tick.
+@derive(std.Json, Copy)
+priv struct Status { cpu: f64, memory: f64, network: f64 }
+
+priv fn status_memory(data: str) -> f64 {
+    let size: u64 = 0
+    for line in data.lines() {
+        let v = std.text.split_whitespace(line)
+        if v.len() < 2 { continue }
+        if v[0] == "MemTotal:" { size = number(v[1]) }
+        if v[0] == "MemAvailable:" && size > 0 {
+            return 1.0 - std.num.min(size, number(v[1])).to_f64() / size.to_f64()
+        }
+    }
+    0.0
+}
+
+priv fn status_bytes() -> u64 needs { std.sys.Fs } {
+    let bytes: u64 = 0
+    for line in read("/proc/net/dev").lines() {
+        let split: Option<std.text.Pair> = try std.text.split_once(line, ":")
+        let .Some(parts) = split else { continue }
+        if parts.before.trim() == "lo" { continue }
+        let v = std.text.split_whitespace(parts.after)
+        if v.len() > 8 { bytes += number(v[0]) + number(v[8]) }
+    }
+    bytes
+}
+
+priv fn status_stream(graphs: bool) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let prev = Sample { time: 0 }
+    let bytes: u64 = 0
+    loop {
+        let now = sample(false, false)
+        let total = if graphs { status_bytes() } else { 0 }
+        let network = 0.0
+        if prev.time > 0 && now.time > prev.time && total > bytes {
+            network = (total - bytes).to_f64() * 953.67431640625 / (now.time - prev.time).to_f64()
+        }
+        let cpu = 0.0
+        if now.cpu.get_view("cpu") is .Some(ticks) {
+            cpu = cpu_level(prev.cpu.get("cpu") ?? ticks, ticks) ?? 0.0
+        }
+        let state = Status { cpu, memory: status_memory(read("/proc/meminfo")), network }
+        std.sys.Stdio.write_out("${std.json.encode(state)}\n")?
+        let delay: i64 = if prev.time == 0 { 280 } else if graphs { 3000 } else { 5000 }
+        prev = move now
+        bytes = total
+        std.time.sleep(std.time.millis(delay))
+    }
+}
+
+test "status memory handles missing and inconsistent counters" {
+    assert status_memory("MemTotal: 8 kB\nMemAvailable: 2 kB") == 0.75
+    assert status_memory("MemTotal: 8 kB\nMemAvailable: 9 kB") == 0.0
+    assert status_memory("") == 0.0
+}

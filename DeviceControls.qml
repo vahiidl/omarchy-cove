@@ -7,6 +7,7 @@ import Quickshell.Services.UPower
 import Quickshell.Services.Pipewire
 import Quickshell.Bluetooth
 import qs.Commons
+import "ui/Backend.js" as Backend
 import "ui" as CoveUi
 
 Column {
@@ -44,7 +45,7 @@ Column {
         if (query.running) { retry.restart(); return }
         query.requested=section
         query.monitor=monitor
-        query.command=["python3","-B",script,String(section),monitor]
+        query.command=Backend.read(script, String(section), monitor)
         query.running=true
     }
     function resetPage() {
@@ -411,7 +412,8 @@ Column {
             height: 50
             readonly property var seconds: [...new Set([0,60,120,150,180,300,600,900,1800,3600,page.prefs[modelData]])].sort((a,b)=>a-b)
             CoveUi.Ink { x: 12; height: 50; text: idleRow.index ? qsTr("Lock screen") : qsTr("Start screen saver") }
-            ComboBox {
+            CoveUi.Picker {
+                prefs: page.prefs
                 x: parent.width-158; y: 9; width: 146; height: 32
                 rightPadding: 22
                 indicator: CoveUi.Chevron { ink: page.prefs.muted; anchors.rightMargin: 4 }
@@ -421,13 +423,27 @@ Column {
             }
         }
     }
+    Line {
+        visible: page.section===15
+        title: qsTr("Lock Screen")
+        value: qsTr("Click to exit the preview")
+        button: qsTr("Preview")
+        onClicked: action.run(["omarchy-shell","lock","preview"])
+    }
     Heading { visible: page.section===14; text: qsTr("Notification Center") }
     Card {
-        visible: page.section===14; height: 89
+        visible: page.section===14; height: noticeOptions.implicitHeight
         Column {
+            id: noticeOptions
             width: parent.width
             CoveUi.Setting { prefs: page.prefs; title: qsTr("Show message previews"); key: "noticeBodies" }
-            CoveUi.Setting { prefs: page.prefs; title: qsTr("Include recent history"); detail: qsTr("Show messages from the past 24 hours"); key: "noticeHistory"; last: true }
+            CoveUi.Setting { prefs: page.prefs; title: qsTr("Include recent history"); detail: qsTr("Show messages from the past 24 hours"); key: "noticeHistory"; last: !page.prefs.noticeHistory }
+            CoveUi.Setting {
+                visible: page.prefs.noticeHistory
+                prefs: page.prefs; title: qsTr("Keep crash banners on screen")
+                detail: qsTr("Turn off to collect reports in Notifications")
+                key: "nativeCrashes"; studioFlag: true; last: true
+            }
         }
     }
     Line {

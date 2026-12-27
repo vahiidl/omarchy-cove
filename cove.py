@@ -467,6 +467,59 @@ def bar_style(shell):
     return BAR_STYLES.index(value)
 
 
+STATUS_WIDGETS = {"omarchy.weather":"weather", "omarchy.keyboard-layout":"input",
+                  "harshith.system-monitor":"processor"}
+
+
+def status_kind(row):
+    kind=STATUS_WIDGETS.get(row.get("id"))
+    if kind=="processor" and row.get("barMode","Adaptive") not in ("Adaptive","CPU","Memory"):
+        return None
+    return kind
+
+
+def pack_status(layout, excluded=()):
+    """Combine adjacent status marks without crossing another plugin's slot."""
+    result=dict(layout)
+    for section in ("right","tray"):
+        rows,pending=[],[]
+        def flush():
+            if pending:
+                rows.append(dict(id=PLUGIN,control="status",statusItems=list(pending)))
+                pending.clear()
+        for row in layout.get(section,[]):
+            if status_kind(row) and row["id"] not in excluded:
+                pending.append(row)
+                continue
+            if pending and row.get("id")==PLUGIN and row.get("control") in ("icons","overflow","settings"):
+                row={**row,"statusItems":list(pending)}
+                pending.clear()
+            flush()
+            rows.append(row)
+        flush()
+        if section in layout: result[section]=rows
+    return result
+
+
+def unpack_status(layout):
+    if not isinstance(layout,dict): return layout
+    result=dict(layout)
+    for section in ("right","tray"):
+        if not isinstance(layout.get(section),list): continue
+        rows=[]
+        for row in layout[section]:
+            if isinstance(row,dict) and row.get("id")==PLUGIN and "statusItems" in row:
+                items=row["statusItems"]
+                if not isinstance(items,list) or not items or not all(isinstance(r,dict) and status_kind(r) for r in items):
+                    raise ValueError("Invalid Cove status items. Review Menu Bar.")
+                rows.extend(items)
+                row={k:v for k,v in row.items() if k!="statusItems"}
+                if row==dict(id=PLUGIN,control="status"): continue
+            rows.append(row)
+        result[section]=rows
+    return result
+
+
 def native_rows(rows, prefs):
     # Keep full widget objects (including per-instance settings) in the private
     # installation record. Only opaque keys are allowed in portable preferences.
@@ -578,6 +631,7 @@ def fields(p, original, *, legacy_drawer=False):
 
 def sync_widget_moves(prefs, original, current):
     """Recognize native moves only when the complete generated layout agrees."""
+    current=unpack_status(current)
     config=prefs.get("studio",{})
     order=config.get("menuOrder")
     if not order or not original.get("menuWidgets") or not isinstance(current,dict):
@@ -660,6 +714,9 @@ def set_shell(original, old, new, pins_override=None, recovery=False):
         # Omarchy has its own live bar appearance control. Retain its later choice.
         previous["bar"]["background"] = wanted["bar"].get("background")
     current_layout = data.get("bar", {}).get("layout")
+    if old and isinstance(current_layout,dict):
+        current_layout=unpack_status(current_layout)
+        data["bar"]["layout"]=current_layout
     if old and previous["bar"]["layout"]!=current_layout:
         # Accept the 0.20.0 arrangement only when the complete layout matches.
         legacy=fields(old,original,legacy_drawer=True)
@@ -712,6 +769,11 @@ def set_shell(original, old, new, pins_override=None, recovery=False):
                 current[key] = wanted[section][key]
             else:
                 current.pop(key, None)
+    if new and new.get("compactStatus"):
+        excluded=set(data.get("disabledPlugins",[]))
+        if new.get("studio",{}).get("nativeMonitor"):
+            excluded.add("harshith.system-monitor")
+        data["bar"]["layout"]=pack_status(data["bar"]["layout"],excluded)
     for key,field in (("lockAfter","lock"),("saverAfter","screensaver")):
         if key not in old and key not in new: continue
         idle=data.setdefault("idle",{})
@@ -817,21 +879,76 @@ def print_updates(dest):
                 yield path, before, (ROOT / "assets" / name).read_bytes()
 
 
+# Complete and partial palettes from releases before the lock refresh.
+LEGACY_PALETTES = {
+    "cove-light": {
+        "cfce0df3ed888a3be104e3f632eb744eccc91810a3a6526f931c771e1e416d7f",
+        "2adf55afd6941870172048629bd4528b2ffbcf63ba424c1e0ea41685650391be",
+        "7ca1e90d54ba86e3c60ff7c8b89c72d8f8a672f42ee3661096da1eed4def64d8",
+    },
+    "cove-dark": {
+        "b95902d2dc0764637d17da8c8911a8a0ad0ea87deded1b6896111070d4ea74f8",
+        "0111d08daf2fd559855407c65811233b3515f53743609c4400b3d3853455d90a",
+        "61c9dd8c1ee8b30209cdfd308bd0a6ca8517080acb62e9fd031faa976e107c43",
+    },
+}
+
+
+def theme_updates(dest):
+    yield from print_updates(dest)
+    path = dest / "shell.toml"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"Check the {dest.name} theme before upgrading")
+    source = (ROOT / "themes" / dest.name / "shell.toml").read_bytes()
+    before = path.read_bytes()
+    if before != source:
+        if (hashlib.sha256(before).hexdigest() not in LEGACY_PALETTES[dest.name]
+                and before not in (source.split(b"\n[menu]")[0],source.split(b"\n[popups]")[0])):
+            raise ValueError(f"Custom {dest.name} palette detected. Merge the palette manually.")
+        yield path, before, source
+    folder = dest / "backgrounds/intros"
+    if folder.is_symlink():
+        raise ValueError("Check Cove intro links")
+    for clip in (ROOT / "assets/intros").glob("arc-*.mp4"):
+        path = folder / clip.name
+        still = folder.parent / (clip.stem + ".png")
+        if (not path.exists() and not path.is_symlink() and not still.is_symlink() and still.is_file()
+                and (still.read_bytes() == (ROOT / "assets" / still.name).read_bytes()
+                     or hashlib.sha256(still.read_bytes()).hexdigest() == LEGACY_PRINTS.get(still.name))):
+            yield path, None, clip.read_bytes()
+
+
+def write_theme_asset(path, before, after):
+    if before is None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+            tmp.write(after)
+            tmp.flush()
+            os.link(tmp.name, path)
+    elif after is None:
+        if not path.is_symlink() and path.read_bytes() == before:
+            path.unlink()
+    else:
+        atomic(path, after, before)
+
+
 def put_assets():
     for source, dest in [(ROOT / "icons", CONFIG / "icons/cove")] + [
             (ROOT / "themes" / name, CONFIG / "themes" / name) for name in THEMES]:
         sources = {f.name: f for f in source.iterdir()}
         if source.parent.name == "themes":
             sources.update({"backgrounds/" + f.name: f for f in (ROOT / "assets").glob("*.png")})
+            sources.update({"backgrounds/intros/" + f.name: f for f in (ROOT / "assets/intros").glob("arc-*.mp4")})
         if dest.exists() or dest.is_symlink():
-            updates = list(print_updates(dest)) if source.parent.name == "themes" else []
+            updates = list(theme_updates(dest)) if source.parent.name == "themes" else []
             known = {path for path, _, _ in updates}
+            added = {str(path.relative_to(dest)) for path, before, _ in updates if before is None}
             if (dest.is_symlink() or any(f.is_symlink() for f in dest.rglob("*"))
-                    or {str(f.relative_to(dest)) for f in dest.rglob("*") if f.is_file()} != sources.keys()
+                    or {str(f.relative_to(dest)) for f in dest.rglob("*") if f.is_file()} | added != sources.keys()
                     or any((dest / k) not in known and (dest / k).read_bytes() != f.read_bytes() for k, f in sources.items())):
                 raise ValueError(f"Different content at {dest}")
             for path, before, after in updates:
-                atomic(path, after, before)
+                write_theme_asset(path, before, after)
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -845,28 +962,16 @@ def put_assets():
 def upgrade_palette(name):
     # Install only over the exact previous Cove palette. User overrides in
     # ~/.config/omarchy/shell.toml always win and are never edited.
-    changes = []
-    for mode in THEMES:
-        source = (ROOT / "themes" / mode / "shell.toml").read_bytes()
-        path = CONFIG / "themes" / mode / "shell.toml"
-        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
-            raise ValueError(f"Check the {mode} theme before upgrading")
-        changes.extend(print_updates(path.parent))
-        before = path.read_bytes()
-        if before == source:
-            continue
-        if before not in (source.split(b"\n[menu]")[0],source.split(b"\n[popups]")[0]):
-            raise ValueError(f"Custom {mode} palette detected. Merge the menu palette manually.")
-        changes.append((path,before,source))
+    changes = [change for mode in THEMES for change in theme_updates(CONFIG / "themes" / mode)]
     updated = []
     def revert():
         for path,before,source in reversed(updated):
-            atomic(path,before,source)
+            write_theme_asset(path,source,before)
         if updated:
             select_theme(name)
     try:
         for path,before,source in changes:
-            atomic(path,source,before)
+            write_theme_asset(path,before,source)
             updated.append((path,before,source))
         if updated:
             select_theme(name)
@@ -1224,6 +1329,23 @@ def support_report():
     return {"report":"\n".join(rows)}
 
 
+def lock_status():
+    import tomllib
+    def lock(path):
+        return tomllib.loads(path.read_text()).get("lock", {})
+    try:
+        if (CONFIG / "shell.toml").exists() and lock(CONFIG / "shell.toml"):
+            return "User overrides"
+        mode = (CURRENT / "theme.name").read_text().strip()
+        if mode not in THEMES:
+            return "Omarchy theme"
+        if lock(CURRENT / "theme/shell.toml") != lock(ROOT / "themes" / mode / "shell.toml"):
+            return "Active palette differs from Cove"
+        return "Cove Dark" if mode == "cove-dark" else "Cove Light"
+    except (OSError, ValueError):
+        return "Palette unavailable"
+
+
 def diagnostics():
     import time
     issues=[]
@@ -1241,6 +1363,7 @@ def diagnostics():
     runtime=round(1000*(time.monotonic()-start))
     rows=[["Omarchy",version],["Desktop",health],["Compatibility check",f"{runtime} ms"],
           ["Optional tools",", ".join(issues) or "No missing tools"]]
+    rows.append(["Lock screen", lock_status()])
     rows.append(["Font cache", {"clear":"No conflicting index found", "conflict":"Conflicting user index",
                                 "unavailable":"Check unavailable"}[fonts], fonts])
     try:
@@ -1278,7 +1401,7 @@ def main(action, options):
         idle=shell.get("idle",{})
         applied=sync_widget_moves(applied,record["original"],shell["bar"]["layout"])
         applied["barStyle"]=bar_style(shell)
-        rows=record["original"].get("menuWidgets",native_rows(shell["bar"]["layout"]["right"],applied))
+        rows=record["original"].get("menuWidgets",native_rows(unpack_status(shell["bar"]["layout"])["right"],applied))
         return {"studio":{}, **applied, **options, **layouts(), "controls": schema,
                 "menuWidgets":list(widget_map(rows)),
                 "savedProfiles":list(record.get("profiles",{})),

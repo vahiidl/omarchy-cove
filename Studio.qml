@@ -126,7 +126,8 @@ Column {
         required property var options
         required property string selected
         signal picked(string option)
-        ComboBox {
+        Ui.Picker {
+            prefs: studio.prefs
             id: picker
             anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter
             width: Math.min(parent.width*.55,Math.max(122,implicitContentWidth+34))
@@ -270,7 +271,8 @@ Column {
         Pane {
             Group { Flag { title: qsTr("Stage Manager"); key: "stage" } }
             Heading { text: qsTr("Application") }
-            ComboBox {
+            Ui.Picker {
+                prefs: studio.prefs
                 id: app
                 indicator: Ui.Chevron { ink: studio.prefs.muted; anchors.rightMargin: 7 }
                 Component.onCompleted: { currentIndex=-1; editText="" }
@@ -465,7 +467,7 @@ Column {
         id: statusPane
         Pane {
             writing: repair.running
-            Heading { text: qsTr("Cove 0.23 beta") }
+            Heading { text: qsTr("Cove 0.24 beta") }
             Process {
                 id: probe
                 property var rows: []

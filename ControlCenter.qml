@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "ui/Backend.js" as Backend
 import QtQuick.Controls.Basic
 import qs.Commons
 import Quickshell
@@ -37,7 +38,7 @@ Item {
     Process {
         id: upcoming
         property var rows: []
-        command: ["python3","-B",decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"agenda"]
+        command: Backend.read(decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"agenda")
         stdout: StdioCollector {
             onStreamFinished: {
                 const list=center.read(text)

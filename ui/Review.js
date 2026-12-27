@@ -4,6 +4,7 @@
 // The stored object is sparse. Returning a new flag to its implicit value
 // should leave the original record alone, including any explicit defaults.
 const defaults = {
+    plainInput:false, nativeMonitor:false, nativeCrashes:false,
     reduceMotion:false, adaptive:true, attention:true, solid:false, contrast:false, presentation:false,
     stage:false, desktopFiles:false, stacks:false, recentApps:false, globalMenu:false, collapseTray:false,
     calendarWidget:true, mediaWidget:true, clockWidget:false, batteryWidget:false, resources:false, agenda:false,
@@ -20,6 +21,7 @@ function cleaned(before,after) {
     return copy
 }
 const labels={
+    plainInput:"Plain language label", nativeMonitor:"Original System Monitor", nativeCrashes:"Keep crash banners",
     accentIndex:"Accent color", highlight:"Text highlight color", compactStatus:"Cove status icons",
     desktopWidgets:"Desktop widgets", hideDock:"Automatically hide the Dock", hideDelay:"Dock hide delay",
     attention:"Bounce for attention", waveMs:"Magnification duration", motionMs:"Minimize duration",

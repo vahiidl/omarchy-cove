@@ -1,0 +1,115 @@
+namespace cove
+
+priv struct Event { at: std.time.DateTime, label: str }
+@derive(std.Json)
+priv struct Appointment { time: str, label: str }
+
+priv fn event_time(start: str) -> Option<std.time.DateTime> needs { std.sys.Clock } {
+    let utc = start.ends_with("Z")
+    let value = std.text.strip_suffix(start, "Z") ?? start.clone()
+    if !std.text.is_ascii(value) || (value.len() != 8 && value.len() != 15) { return .None }
+    let clock = "00:00:00"
+    if value.len() == 15 {
+        if value.byte(8) != 'T' { return .None }
+        clock = "${value[9..11]}:${value[11..13]}:${value[13..15]}"
+    }
+    let date = "${value[0..4]}-${value[4..6]}-${value[6..8]}"
+    let stamp: Option<std.time.Timestamp> = try std.time.parse_rfc3339("${date}T${clock}Z")
+    let .Some(at) = stamp else { return .None }
+    if utc {
+        let local: Option<std.time.DateTime> = try std.time.local(at)
+        return local
+    }
+    .Some(std.time.utc(at))
+}
+
+priv fn calendar(mut events: Vec<Event>, data: str, now: std.time.DateTime) needs { std.sys.Clock } {
+    let unfolded = data.replace("\r\n","\n").replace("\n ","").replace("\n\t","")
+    for item in unfolded.split("BEGIN:VEVENT") {
+        let block = std.text.splitn(item, "END:VEVENT", 2)
+        if block.len() != 2 || block[0].contains("STATUS:CANCELLED") { continue }
+        let start = ""
+        let label = ""
+        for line in block[0].lines() {
+            if line.starts_with("DTSTART") {
+                start = std.text.splitn(line, ":", 2).get(1) ?? ""
+            } else if line.starts_with("SUMMARY") {
+                let title = std.text.splitn(line, ":", 2).get(1) ?? ""
+                let count: u64 = 0
+                for c in title.chars() {
+                    if count == 120 { break }
+                    std.text.push_char(mut label, c)
+                    count += 1
+                }
+            }
+        }
+        let .Some(at) = event_time(start) else { continue }
+        if label.is_empty() || (at < now && !(start.len() == 8 && at.date == now.date)) { continue }
+        events.push(Event { at, label: move label })
+    }
+}
+
+priv fn agenda(home: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let wall = std.sys.Clock.wall()
+    let now = std.time.local(wall) ?? std.time.utc(wall)
+    let events: Vec<Event> = []
+    let dir = "$home/.config/omarchy/cove/calendars"
+    let count: u64 = 0
+    for name in names(dir) {
+        if !name.ends_with(".ics") { continue }
+        if count == 24 { break }
+        count += 1
+        let text = excerpt("$dir/$name", 2097153, false) ?? ""
+        if text.len() > 2097152 { continue }
+        // ZoneInfo has the IANA rules for named zones, including DST folds.
+        // Delegate the entire merge so reminders are never duplicated.
+        if text.contains("TZID=") {
+            let root = std.path.parent(std.sys.Fs.read_link("/proc/self/exe") ?? "") ?? ""
+            if root.starts_with("/") && file_kind("$root/settings_data.py") == .File {
+                return query("python3", ["-B", "$root/settings_data.py", "agenda"])
+            }
+            return "[]"
+        }
+        calendar(mut events, text, now)
+    }
+    let items = std.json.Value.parse(query("omarchy-reminder", ["show","--json"])) ?? .Null
+    if items.get_view("reminders") is .Some(list) {
+        for i in 0..list.len() {
+            let .Some(item) = list.at_view(i) else { continue }
+            let .Some(stamp) = item.get_view("at") else { continue }
+            let .Some(seconds) = stamp.as_i64() else { continue }
+            if seconds < -9223372036 || seconds > 9223372036 { continue }
+            let t = std.time.Timestamp { ns: seconds * 1000000000 }
+            let at = std.time.local(t) ?? std.time.utc(t)
+            let label = if item.get_view("label").is_some() { field(item, "label") } else { "Reminder" }
+            events.push(Event { at, label: move label })
+        }
+    }
+    events.sort_by { a, b =>
+        if a.at == b.at { std.text.cmp(a.label,b.label) }
+        else if a.at < b.at { .Less } else { .Greater }
+    }
+    let rows: Vec<Appointment> = []
+    for e in events {
+        if rows.len() == 12 { break }
+        let clock = std.time.format_time(e.at.time)
+        let prefix = ""
+        if e.at.date != now.date {
+            let day = std.time.format_date(e.at.date)
+            let weekday = std.time.weekday_short(std.time.weekday(e.at.date))
+            prefix = "$weekday ${day[8..10]} "
+        }
+        rows.push(Appointment { time: "$prefix${clock[0..5]}", label: e.label.clone() })
+    }
+    std.json.encode(rows)
+}
+
+test "calendar keeps all-day events, unfolds text and ignores cancelled meetings" {
+    provide { std.sys.Clock.Fixed } {
+        let events: Vec<Event> = []
+        let .Some(now) = event_time("20261212T093000") else { assert false; return }
+        calendar(mut events, "BEGIN:VEVENT\nDTSTART:20261212\nSUMMARY:Tea\n m\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261213\nSUMMARY:Skip\nSTATUS:CANCELLED\nEND:VEVENT", now)
+        assert events.len() == 1
+        assert events[0].label == "Team"
+    }
+}

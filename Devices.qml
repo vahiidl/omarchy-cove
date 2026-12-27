@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import Quickshell.Io
+import "ui/Backend.js" as Backend
 import "ui" as CoveUi
 import "ui/Hubs.js" as Hubs
 
@@ -57,7 +58,7 @@ Column {
             implicitHeight: 116; radius: 12; color: page.prefs.group
             property var info: []
             Process {
-                command: ["python3","-B",decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"7"]
+                command: Backend.read(decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,"")),"7")
                 running: true
                 stdout: StdioCollector {
                     onStreamFinished: {
@@ -215,7 +216,8 @@ Column {
                     required property var modelData
                     width: profiles.width; spacing: 6
                     CoveUi.Ink { width: profiles.width*.35; height: 36; text: historyRow.modelData.at.slice(0,16).replace("T"," ") }
-                    ComboBox {
+                    CoveUi.Picker {
+                        prefs: page.prefs
                         id: field
                         width: profiles.width*.4; height: 36
                         model: [qsTr("All changes")].concat(historyRow.modelData.keys)

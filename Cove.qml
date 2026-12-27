@@ -12,6 +12,7 @@ import Quickshell.Services.UPower
 import Quickshell.Services.Pipewire
 import "ui/WindowModel.js" as Windows
 import "ui/Clock.js" as Clock
+import "ui/NoticeTargets.js" as NoticeTargets
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -25,9 +26,10 @@ BarWidget {
     readonly property bool gear: setting("control", "") === "settings"
     readonly property bool drawer: setting("control","")==="drawer"
     readonly property bool overflow: setting("control","")==="overflow"
-    readonly property bool statusSlot: gear || drawer || overflow || setting("control","")==="icons"
+    readonly property bool marksOnly: setting("control","")==="status"
+    readonly property bool statusSlot: gear || drawer || overflow || marksOnly || setting("control","")==="icons"
     readonly property string sectionMode: drawer || overflow ? "drawer" : setting("leadingDrawer",false) ? "pinned" : "mixed"
-    readonly property bool hostsDrawer: drawer || (gear && sectionMode==="mixed")
+    readonly property bool hostsDrawer: setting("control","")==="drawer" || (setting("control","")==="settings" && !setting("leadingDrawer",false))
     property var shelfItems: []
     property bool expanded: false
     property Item sectionHost: hostsDrawer ? deviceLoader.item?.widgetArea || null : null
@@ -165,7 +167,7 @@ BarWidget {
         ShellIpc {
             target: "coveSettings"
             function show(name: string): void {
-                const sections = {dock:1,battery:15,wifi:10,bluetooth:11,displayIcon:12,soundIcon:13}
+                const sections = {dock:1,battery:15,wifi:10,bluetooth:11,displayIcon:12,soundIcon:13,checks:56}
                 if (name==="control") root.showPanel(1)
                 else if (name==="settings") root.openSection(7)
                 else if (name === "calendar") root.showPanel(3)
@@ -228,8 +230,13 @@ BarWidget {
             }
         }
         Loader {
+            active: root.statusSlot && !root.locked && !!root.setting("statusItems",[]).length
+            source: "StatusBar.qml"
+            onLoaded: item.host=root
+        }
+        Loader {
             id: deviceLoader
-            active: root.statusSlot && !root.locked
+            active: root.statusSlot && !root.marksOnly && !root.locked
             sourceComponent: Row {
                 id: devices
                 property alias widgetArea: external
@@ -439,18 +446,14 @@ BarWidget {
                 }
                 Item {
                     id: unfolding
-                    // Clip at the free edge. Omarchy's widgets and Cove's
-                    // delegates remain mounted through a reversed transition.
-                    property real revealAmount: root.expanded ? 1 : 0
-                    Behavior on revealAmount {
-                        NumberAnimation { duration: root.studio.reduceMotion ? 0 : Style.duration(root.expanded ? 180 : 125); easing.type: Easing.OutCubic }
-                    }
-                    visible: devices.hasDrawer && (root.expanded || revealAmount>0)
+                    // Give every mark its final geometry on the first frame.
+                    // Keep the native section mounted and warm when collapsed.
+                    visible: devices.hasDrawer
                     enabled: root.expanded
-                    width: Math.round(contents.implicitWidth*revealAmount)
+                    width: root.expanded ? contents.implicitWidth : 0
                     height: root.barSize
                     clip: true
-                    opacity: Math.min(1,revealAmount*1.8)
+                    opacity: root.expanded ? 1 : 0
                     Row {
                         id: contents
                         anchors.right: parent.right
@@ -473,7 +476,6 @@ BarWidget {
                         required property var modelData
                         readonly property var record: modelData
                         readonly property string key: record.key.slice(2)
-                        active: record.state!=="drawer" || unfolding.visible || root.overflow
                         sourceComponent: record.item ? trayMark :
                             ({settings:settingsMark,bluetooth:bluetoothMark,displayIcon:displayIconMark,soundIcon:soundIconMark,battery:batteryMark,wifi:wifiMark,controls:controlMark,clock:timeMark})[key] || null
                         width: item?.visible ? item.implicitWidth : 0
@@ -557,6 +559,33 @@ BarWidget {
                         policies: root.studio.notices || ({})
                         onManage: { root.panel=0; Quickshell.execDetached(["omarchy-shell","notifications","keyboard"]) }
                         onOpenLatest: { root.panel=0; Quickshell.execDetached(["omarchy-shell","notifications","invokeLast"]) }
+                        onOpenCard: target=>{
+                            if (capture.protectedView || root.locked || root.panel!==2) return
+                            if (target.kind==="checks") {
+                                root.panel=0
+                                root.openSection(56)
+                                return
+                            }
+                            if (target.kind==="url" && Qt.openUrlExternally(target.url)) {
+                                root.panel=0
+                                return
+                            }
+                            if (target.kind==="screenshot") {
+                                Quickshell.execDetached(["xdg-open",target.path])
+                                root.panel=0
+                                return
+                            }
+                            if (target.kind==="sender") {
+                                const win=NoticeTargets.senderWindow(target,Hyprland.toplevels.values)
+                                if (win) { root.panel=0; win.activate(); return }
+                            }
+                            notices.unavailableId=target.id
+                        }
+                        onDiagnose: pid=>{
+                            if (capture.protectedView || root.locked || !/^[1-9][0-9]{0,7}$/.test(pid)) return
+                            root.panel=0
+                            Quickshell.execDetached(["omarchy-agent-crash",pid])
+                        }
                         showBody: choices.noticeBodies===true
                         history: capture.protectedView || choices.noticeHistory!==true ? "" : logFile.text
                         hidden: {

@@ -104,7 +104,8 @@ Column {
             background: Rectangle { radius: 11; color: library.prefs.group }
             onTextChanged: library.page=0
         }
-        ComboBox {
+        CoveUi.Picker {
+            prefs: library.prefs
             id: kind; rightPadding: 26; anchors.right: parent.right; width: 126; height: 34
             model: [qsTr("All"),qsTr("Pictures"),qsTr("Videos"),qsTr("4K and up")]
             onActivated: library.page=0

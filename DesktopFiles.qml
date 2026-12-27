@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Qt.labs.folderlistmodel
+import "ui/Backend.js" as Backend
 import "ui" as Ui
 
 PanelWindow {
@@ -25,7 +26,7 @@ PanelWindow {
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("settings_data.py").toString().replace(/^(file|qs):\/\//,""))
     Process {
         id: read
-        command: ["python3","-B",desktop.script,"desktop"]
+        command: Backend.read(desktop.script, "desktop")
         running: true
         stdout: StdioCollector {
             onStreamFinished: {

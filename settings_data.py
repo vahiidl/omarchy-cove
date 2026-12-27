@@ -139,6 +139,7 @@ def catalog(current, dimensions=False):
     for base in (CONFIG/"themes",Path("/usr/share/omarchy/themes")):
         for folder in sorted(base.glob("*/backgrounds")):
             for f in sorted(folder.rglob("*")):
+                if f.parent.name == "intros" and f.suffix.lower() in MOVIES: continue
                 if folder.parent.name in ("cove-light","cove-dark") and f.stem in WALLS and f.suffix == ".png" and f.is_file():
                     original=ROOT/"assets"/f.name
                     if f.resolve()!=current and f.stat().st_size==original.stat().st_size: continue

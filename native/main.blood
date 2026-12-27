@@ -1,0 +1,98 @@
+namespace cove
+
+priv fn read(path: str) -> str needs { std.sys.Fs } {
+    (std.sys.Fs.read_text(path) ?? "").trim()
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(path) ?? false
+}
+
+priv fn names(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) ?? []
+    let result = [entry.name.clone() for entry in entries]
+    result.sort()
+    result
+}
+
+priv fn try_query(program: str, args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    std.sys.timeout(mut cmd, 4000000000)
+    let result: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+    if result is .Some(output) { return .Some(output.stdout.trim()) }
+    .None
+}
+
+priv fn query(program: str, args: Vec<str> = []) -> str needs { std.sys.Process } {
+    try_query(program, args) ?? ""
+}
+
+priv fn env(name: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? ""
+}
+
+priv fn fixed(value: f64, decimals: u8 = 1) -> str {
+    let text = ""
+    std.text.push_f64_ties_even(mut text, value, decimals)
+    text
+}
+
+priv fn number(value: str) -> u64 { std.num.parse_u64(value) ?? 0 }
+
+@derive(std.Json)
+priv struct Row {
+    title: str,
+    value: str,
+    group: str = "Current settings",
+    @std.Json(omit_empty) key: str = "",
+    @std.Json(omit_empty) choices: Vec<str> = [],
+    @std.Json(omit_empty) edit: str = "",
+    @std.Json(omit_empty) target: str = "",
+    @std.Json(omit_empty) colors: Map<str, str> = Map.new(),
+    @std.Json(omit_empty) level: Option<f64> = .None,
+}
+
+priv fn add(mut rows: Vec<Row>, title: str, value: str, group: str = "Current settings") {
+    rows.push(Row { title: title.clone(), value: if value.is_empty() { "Unavailable" } else { value.clone() }, group: group.clone() })
+}
+
+priv fn response(page: str, rows: Vec<Row>) -> str {
+    "{\"page\":${std.json.encode(page)},\"rows\":${std.json.encode(rows)}}"
+}
+
+priv fn emit(page: str, rows: Vec<Row>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${response(page, rows)}\n")?
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let page = args.get(0) ?? ""
+    let detail = args.get(1) ?? ""
+    if page == "monitor" { monitor(detail)?; return }
+    if page == "status" { status_stream(detail == "graphs")?; return }
+    let home = env("HOME")
+    if !home.starts_with("/") { std.sys.Stdio.write_out("{\"error\":\"Missing home folder.\"}\n")?; return }
+    if page == "change" {
+        if args.len() != 5 { std.sys.Stdio.write_out("{\"error\":\"Invalid change.\"}\n")?; return }
+        let proposal = Proposal { page: args[1].clone(), key: args[2].clone(), previous: args[3].clone(), value: args[4].clone() }
+        let reply = change(home, proposal) ?? error_reply("Check the settings lock and refresh before retrying.")
+        std.sys.Stdio.write_out("$reply\n")?
+        return
+    }
+    let data = match page {
+        "agenda" => agenda(home),
+        "open-trash" => std.json.encode(open_trash(home)),
+        "drop" => std.json.encode(drop(args, home)),
+        "downloads" => downloads(home),
+        "desktop" => desktop(home),
+        "launchers" => launchers(),
+        _ => devices(page, detail, home),
+    }
+    if !data.is_empty() { std.sys.Stdio.write_out("$data\n")?; return }
+    emit(page, snapshot(page, home))?
+}
+
+test "fixed point formatting" {
+    assert fixed(1.25) == "1.2"
+}

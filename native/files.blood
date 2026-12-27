@@ -1,0 +1,140 @@
+namespace cove
+
+priv fn file_kind(path: str) -> std.sys.FileKind needs { std.sys.Fs } {
+    let stat: Option<std.sys.Stat> = try std.sys.Fs.lstat(path)
+    if stat is .Some(info) { return info.kind }
+    .Other
+}
+
+// Limit both the allocation and the actual read. Never follow a swapped link.
+priv fn excerpt(path: str, limit: u64, tail: bool) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .ReadNonBlockNoFollow)?
+    defer std.sys.Fs.close(move fd) ?? ()
+    let info = std.sys.Fs.stat_fd(fd)?
+    if info.kind != .File { return "" }
+    let bytes = std.bytes.Bytes.new()
+    let offset = if tail && info.len > limit { info.len - limit } else { 0 }
+    let _ = std.sys.Fs.read_at(fd, offset, std.num.min(limit, info.len), mut bytes)?
+    std.text.from_utf8_lossy(bytes)
+}
+
+priv fn file_url(path: str) -> str {
+    let url = "file://"
+    for part in path.split("/") {
+        if part.is_empty() { continue }
+        url.push("/")
+        std.url.encode_component(mut url, part)
+    }
+    url
+}
+
+priv fn user_dir(home: str, downloads: bool) -> str needs { std.sys.Process, std.sys.Fs } {
+    let key = if downloads { "DOWNLOAD" } else { "DESKTOP" }
+    let folder = query("xdg-user-dir", [move key])
+    if folder.starts_with("/") { folder = std.path.normalize(folder) }
+    if !folder.starts_with("/") || folder == home || folder == "/" {
+        folder = if downloads { "$home/Downloads" } else { "$home/Desktop" }
+    }
+    let resolved = std.sys.Fs.resolve(folder) ?? ""
+    if resolved.is_empty() || file_kind(resolved) != .Dir { return "" }
+    folder
+}
+
+@derive(std.Json)
+priv struct Download { name: str, path: str, folder: bool }
+priv struct Recent { name: str, time: i64, folder: bool }
+
+priv fn newer(a: Recent, b: Recent) -> bool {
+    if a.time == b.time { return a.name > b.name }
+    a.time > b.time
+}
+
+priv fn downloads(home: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let folder = user_dir(home, true)
+    let top = Vec.with_capacity<Recent>(24)
+    if !folder.is_empty() {
+        for entry in std.sys.Fs.list(folder) ?? [] {
+            if entry.name.starts_with(".") { continue }
+            let stat: Option<std.sys.Stat> = try std.sys.Fs.lstat("$folder/${entry.name}")
+            let .Some(info) = stat else { continue }
+            if info.kind != .File && info.kind != .Dir { continue }
+            let candidate = Recent { name: entry.name.clone(), time: info.modified.ns, folder: info.kind == .Dir }
+            if top.len() == 24 {
+                if !newer(candidate, top[23]) { continue }
+                top[23] = move candidate
+            } else { top.push(move candidate) }
+            let i = top.len() - 1
+            while i > 0 && newer(top[i], top[i-1]) {
+                top.swap(i, i-1)
+                i -= 1
+            }
+        }
+    }
+    let files = [Download { name: r.name.clone(), path: "$folder/${r.name}", folder: r.folder } for r in top]
+    "{\"folder\":${std.json.encode(folder)},\"files\":${std.json.encode(files)}}"
+}
+
+priv fn size_text(size: u64) -> str {
+    let digits = "$size"
+    let text = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len()-i) % 3 == 0 { text.push(",") }
+        text.push(digits[i..i+1])
+    }
+    text
+}
+
+priv fn mime_types() -> Map<str, str> needs { std.sys.Fs } {
+    let types: Map<str, str> = Map.new()
+    for line in read("/etc/mime.types").lines() {
+        if line.starts_with("#") { continue }
+        let fields = std.text.split_whitespace(line)
+        if fields.len() < 2 { continue }
+        for i in 1..fields.len() { types.insert(fields[i].clone(), fields[0].clone()) }
+    }
+    if !types.contains("txt") { types.insert("txt", "text/plain") }
+    types
+}
+
+@derive(std.Json)
+priv struct DesktopItem { name: str, url: str, image: bool, detail: str, group: str, icon: str }
+
+priv fn desktop(home: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let folder = user_dir(home, false)
+    let files: Vec<DesktopItem> = []
+    if folder.is_empty() { return "{\"folder\":\"\",\"files\":[]}" }
+    let leaves = names(folder)
+    leaves.sort_by_key { s => std.text.lower(s) }
+    let types = mime_types()
+    let pictures: Vec<str> = ["png","webp","jpg","jpeg","bmp","gif"]
+    for name in leaves {
+        if name.starts_with(".") { continue }
+        let path = "$folder/$name"
+        let stat: Option<std.sys.Stat> = try std.sys.Fs.lstat(path)
+        let .Some(info) = stat else { continue }
+        if info.kind != .File && info.kind != .Dir { continue }
+        let dot = std.text.rfind(name, ".") ?? name.len()
+        let ext = if dot < name.len() { std.text.lower(name[dot+1..name.len()]) } else { "" }
+        let mime = types.get(ext) ?? "application/octet-stream"
+        let group = if info.kind == .Dir { "Folders" }
+            else if mime.starts_with("image/") { "Images" }
+            else if mime.starts_with("video/") { "Videos" }
+            else if mime.starts_with("audio/") { "Audio" }
+            else { "Documents" }
+        let icon = if group == "Folders" { "folder" } else { mime.replace("/", "-") }
+        let image = group == "Images" && pictures.contains(ext)
+        let detail = "$group   ·   ${size_text(info.len)} bytes"
+        if group == "Documents" && mime.starts_with("text/") {
+            let text = excerpt(path, 2400, false) ?? ""
+            detail.push("\n\n$text")
+        }
+        files.push(DesktopItem { name: name.clone(), url: file_url(path), image, detail: move detail, group: move group, icon: move icon })
+        if files.len() == 128 { break }
+    }
+    "{\"folder\":${std.json.encode(file_url(folder))},\"files\":${std.json.encode(files)}}"
+}
+
+test "file links preserve separators and escape URL control characters" {
+    assert file_url("/Desktop/a #1?.txt") == "file:///Desktop/a%20%231%3F.txt"
+    assert size_text(1024000) == "1,024,000"
+}

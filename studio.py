@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import re
 
-FLAGS = set("presentation recentApps attention adaptive reduceMotion contrast solid stage desktopFiles stacks collapseTray globalMenu clockWidget batteryWidget resources agenda calendarWidget mediaWidget".split())
+FLAGS = set("presentation recentApps attention adaptive reduceMotion contrast solid stage desktopFiles stacks collapseTray globalMenu clockWidget batteryWidget resources agenda calendarWidget mediaWidget nativeMonitor plainInput nativeCrashes".split())
 NUMBERS = {"hideDelay":1500, "slideMs":500, "motionMs":600, "waveMs":300, "dockGlass":100, "widgetGlass":100, "panelGlass":100}
 CHOICES = {
     "corners": ("off","overview","apps","desktop","settings","control"),

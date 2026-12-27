@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import "NoticeModel.js" as Notices
+import "NoticeTargets.js" as Targets
 
 Item {
     id: center
@@ -29,6 +30,16 @@ Item {
     signal focusToggle()
     signal manage()
     signal openLatest()
+    signal openCard(var target)
+    property string unavailableId: ""
+    function activate(row) {
+        if (protectedView) return
+        const selected=Notices.selected(row.id,live,history,hidden,Date.now()/1000,policies)
+        if (!selected) return
+        unavailableId=""
+        openCard(Object.assign({id:row.id},Targets.destination(selected)))
+    }
+    signal diagnose(string pid)
     property var policies: ({})
     property bool protectedView: false
     property bool showBody: false
@@ -127,7 +138,7 @@ Item {
                         }
                         Row {
                             anchors.right: parent.right
-                            CoveButton { text: qsTr("Show Less"); ink: center.ink; onClicked: center.flip(group.modelData.name) }
+                            CoveButton { objectName: "collapseGroup"; text: qsTr("Show Less"); ink: center.ink; onClicked: center.flip(group.modelData.name) }
                             CoveButton { text: qsTr("Clear"); ink: center.muted; onClicked: center.clearRows(group.modelData.rows.map(r=>r.id)) }
                         }
                     }
@@ -157,25 +168,29 @@ Item {
                                 width: parent.width
                                 height: Math.max(82,copy.height+22)
                                 radius: 18
-                                readonly property bool expandable: card.folded || (center.showBody && !!card.modelData.body)
-                                activeFocusOnTab: expandable
-                                Accessible.role: Accessible.Button
-                                Accessible.name: card.modelData.title
-                                Accessible.onPressAction: if (expandable) center.flip(group.modelData.name)
-                                Keys.onReturnPressed: if (expandable) center.flip(group.modelData.name)
-                                Keys.onSpacePressed: if (expandable) center.flip(group.modelData.name)
-                                border.color: activeFocus ? center.ink : Qt.alpha(center.ink,0.09)
-                                color: Qt.alpha(center.ink,hover.hovered ? 0.15 : 0.096)
-                                HoverHandler { id: hover }
-                                TapHandler {
-                                    enabled: surface.expandable
-                                    onTapped: center.flip(group.modelData.name)
+                                border.color: openButton.visualFocus ? center.ink : Qt.alpha(center.ink,0.09)
+                                color: Qt.alpha(center.ink,openButton.hovered ? 0.15 : 0.096)
+                                // Keep the action under the other buttons. A parent TapHandler
+                                // would also observe dismiss, diagnosis and stack controls.
+                                AbstractButton {
+                                    id: openButton
+                                    objectName: "notice-"+card.modelData.id
+                                    anchors.fill: parent
+                                    enabled: card.modelData.canOpen || card.folded
+                                    hoverEnabled: true
+                                    Accessible.name: card.modelData.canOpen ? card.modelData.title : qsTr("Show notifications")
+                                    onClicked: {
+                                        if (card.modelData.canOpen) center.activate(card.modelData)
+                                        else if (card.folded) center.flip(group.modelData.name)
+                                    }
+                                    Keys.onReturnPressed: click()
+                                    Keys.onEnterPressed: click()
                                 }
                                 Rectangle {
                                     x: 12; y: 15
                                     width: 37; height: 37; radius: 10
-                                    color: appIcon.status === Image.Ready ? "transparent" : "#357ee8"
-                                    Ink { anchors.centerIn: parent; visible: appIcon.status !== Image.Ready; color: "white"; text: card.modelData.name.charAt(0).toUpperCase(); font.pixelSize: 18 }
+                                    color: appIcon.status === Image.Ready ? "transparent" : card.modelData.pid ? "#df6639" : "#357ee8"
+                                    Ink { anchors.centerIn: parent; visible: appIcon.status !== Image.Ready; color: "white"; text: card.modelData.pid ? "⚠" : card.modelData.name.charAt(0).toUpperCase(); font.pixelSize: 18 }
                                     Image { id: appIcon; anchors.fill: parent; source: center.resolveIcon(card.modelData.icon); sourceSize: Qt.size(76,76) }
                                 }
                                 Column {
@@ -185,13 +200,36 @@ Item {
                                     spacing: 2
                                     Item {
                                         height: 17; width: parent.width
-                                        Ink { width: parent.width-90; font.pixelSize: 11; color: center.muted; text: card.modelData.name + (card.folded ? "  ·  "+group.modelData.rows.length : "") }
+                                        Ink { width: parent.width-90-(card.folded ? more.width+6 : 0); font.pixelSize: 11; color: center.muted; text: card.modelData.name }
+                                        CoveButton {
+                                            id: more
+                                            objectName: "expandGroup"
+                                            visible: card.folded
+                                            anchors.right: parent.right; anchors.rightMargin: 86
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: 22; radius: 11
+                                            text: qsTr("Show %1").arg(group.modelData.rows.length)
+                                            ink: center.ink; fill: Qt.alpha(ink,.1)
+                                            onClicked: center.flip(group.modelData.name)
+                                        }
                                         Ink { anchors.right: parent.right; anchors.rightMargin: 23; font.pixelSize: 11; color: center.muted; text: center.age(card.modelData.ts) }
                                     }
                                     Ink { width: parent.width; color: center.ink; text: card.modelData.title; font.weight: Font.DemiBold; maximumLineCount: group.unfolded ? 4 : 1; wrapMode: Text.Wrap }
-                                    Ink { width: parent.width; visible: !!text; color: Qt.alpha(center.ink,0.86); text: center.showBody ? card.modelData.body : ""; maximumLineCount: group.unfolded ? 32 : 2; wrapMode: Text.Wrap }
+                                    Ink { width: parent.width; visible: !!text; color: Qt.alpha(center.ink,0.86); text: center.showBody ? card.modelData.body : ""; maximumLineCount: card.folded ? 2 : 32; wrapMode: Text.Wrap }
+                                    Ink {
+                                        width: parent.width; color: center.muted; font.pixelSize: 11
+                                        visible: center.unavailableId===card.modelData.id
+                                        text: qsTr("No link or open app for this notification")
+                                    }
+                                    CoveButton {
+                                        visible: !!card.modelData.pid && !card.folded
+                                        ink: center.ink; fill: Qt.alpha(ink,.1)
+                                        text: qsTr("Diagnose with AI")
+                                        onClicked: center.diagnose(card.modelData.pid)
+                                    }
                                 }
                                 CoveButton {
+                                    objectName: "dismiss-"+card.modelData.id
                                     anchors.right: parent.right; anchors.rightMargin: 4; y: 4
                                     text: "×"; ink: center.muted
                                     Accessible.name: qsTr("Dismiss notification")
