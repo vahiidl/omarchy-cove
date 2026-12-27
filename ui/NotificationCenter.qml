@@ -54,6 +54,7 @@ Item {
         return mins < 1 ? qsTr("now") : mins < 60 ? qsTr("%1m ago").arg(mins) : qsTr("%1h ago").arg(Math.floor(mins/60))
     }
     function flip(name) {
+        unavailableId=""
         expanded = expanded.includes(name) ? expanded.filter(n => n !== name) : expanded.concat([name])
     }
     Timer { interval: 60000; repeat: true; running: center.visible; onTriggered: center.now = Date.now()/1000 }
@@ -170,18 +171,20 @@ Item {
                                 radius: 18
                                 border.color: openButton.visualFocus ? center.ink : Qt.alpha(center.ink,0.09)
                                 color: Qt.alpha(center.ink,openButton.hovered ? 0.15 : 0.096)
-                                // Keep the action under the other buttons. A parent TapHandler
-                                // would also observe dismiss, diagnosis and stack controls.
+                                // The whole folded stack is one target, including its lower edge.
+                                // Dismiss and diagnosis remain separate buttons above this one.
                                 AbstractButton {
                                     id: openButton
                                     objectName: "notice-"+card.modelData.id
-                                    anchors.fill: parent
+                                    width: card.width; height: card.height
                                     enabled: card.modelData.canOpen || card.folded
                                     hoverEnabled: true
-                                    Accessible.name: card.modelData.canOpen ? card.modelData.title : qsTr("Show notifications")
+                                    Accessible.name: card.folded
+                                        ? qsTr("Show %1 notifications from %2").arg(group.modelData.rows.length).arg(group.modelData.name)
+                                        : card.modelData.title
                                     onClicked: {
-                                        if (card.modelData.canOpen) center.activate(card.modelData)
-                                        else if (card.folded) center.flip(group.modelData.name)
+                                        if (card.folded) center.flip(group.modelData.name)
+                                        else if (card.modelData.canOpen) center.activate(card.modelData)
                                     }
                                     Keys.onReturnPressed: click()
                                     Keys.onEnterPressed: click()
@@ -200,17 +203,10 @@ Item {
                                     spacing: 2
                                     Item {
                                         height: 17; width: parent.width
-                                        Ink { width: parent.width-90-(card.folded ? more.width+6 : 0); font.pixelSize: 11; color: center.muted; text: card.modelData.name }
-                                        CoveButton {
-                                            id: more
-                                            objectName: "expandGroup"
-                                            visible: card.folded
-                                            anchors.right: parent.right; anchors.rightMargin: 86
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            height: 22; radius: 11
-                                            text: qsTr("Show %1").arg(group.modelData.rows.length)
-                                            ink: center.ink; fill: Qt.alpha(ink,.1)
-                                            onClicked: center.flip(group.modelData.name)
+                                        Ink {
+                                            width: parent.width-90; font.pixelSize: 11; color: center.muted
+                                            text: card.folded ? qsTr("%1 · %2").arg(card.modelData.name).arg(group.modelData.rows.length)
+                                                              : card.modelData.name
                                         }
                                         Ink { anchors.right: parent.right; anchors.rightMargin: 23; font.pixelSize: 11; color: center.muted; text: center.age(card.modelData.ts) }
                                     }
@@ -218,7 +214,7 @@ Item {
                                     Ink { width: parent.width; visible: !!text; color: Qt.alpha(center.ink,0.86); text: center.showBody ? card.modelData.body : ""; maximumLineCount: card.folded ? 2 : 32; wrapMode: Text.Wrap }
                                     Ink {
                                         width: parent.width; color: center.muted; font.pixelSize: 11
-                                        visible: center.unavailableId===card.modelData.id
+                                        visible: !card.folded && center.unavailableId===card.modelData.id
                                         text: qsTr("No link or open app for this notification")
                                     }
                                     CoveButton {

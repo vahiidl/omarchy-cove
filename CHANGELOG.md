@@ -1,5 +1,9 @@
 # Changes
 
+## 0.24.2 · Notification stacks
+
+- Click anywhere on a stack to expand it. Click a single or expanded notification to open it. The count now appears beside the sender.
+
 ## 0.24.1 · Notifications, menus and Arc intros
 
 - Open a notification directly, including older links and Cove font warnings. Use Show and Show Less to manage the stack.

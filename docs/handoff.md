@@ -2,7 +2,7 @@
 
 ## 0.24.1
 
-`ui/NotificationCenter.qml` keeps stack controls separate from card actions. Resolve the selected identity again through `NoticeModel.js` before using `NoticeTargets.js`. Never execute arbitrary history commands. The native notification picker remains available for sender-specific actions.
+In 0.24.2, `ui/NotificationCenter.qml` expands folded stacks before attempting any action. Only single or expanded cards resolve a destination. Dismiss, Show Less and diagnosis have independent buttons. Run `qmltestrunner -input tests/tst_notifications.qml` in the offscreen environment from `tests/check.sh`. Resolve the selected identity again through `NoticeModel.js` before using `NoticeTargets.js`. Never execute arbitrary history commands. The native notification picker remains available for sender-specific actions.
 
 Use `ui/Picker.qml` for string-list settings. Bind the existing preferences object and keep writes in the owning page's activation handler. `Dock.qml` puts counts inside the transformed artwork. Keep hit testing on the original slot.
 

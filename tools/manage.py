@@ -159,7 +159,9 @@ def update():
 # Runtime tree digests cover both file names and bytes. Never overlay a
 # checkout, a custom build, or local edits with a manual release.
 # The first local 0.23.2 build predates the new gallery and manual.
-PREVIOUS={"0109ed7ba047e60d2a5d2c72d103633de69dd84aec235d60ece86785b05f33e4",
+PREVIOUS={"b247bb1d6fbe088d1cc135ed95af1129f180ca8170a5264f9469acd1510e7b1c",
+          "c0aa63de22aafcb7916591e45cd8e73920a8a5fc34694d7fcc502b79cf085c7e",
+          "0109ed7ba047e60d2a5d2c72d103633de69dd84aec235d60ece86785b05f33e4",
           "844675283bcbf58d56bb1b3bf6e7e33bcc5dac8385b853589abb6a8f6eb72adb",
           "af44311f0a84ba5b88da0db887939fd1297e0c1f5bbd4f52e207c273efcb6493",
           "304d9a41e99154ca38e2a84c61d123c7ad68bee98e1faad251b6c67e2b6f3aec",

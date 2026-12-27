@@ -30,11 +30,11 @@ Item {
             const ids=panel.groups[0].rows.map(r=>r.id)
             wait(30)
             mouseClick(findChild(panel,"notice-"+ids[0]))
-            compare(panel.opened[0].kind,"checks")
-            compare(panel.expanded.length,0)
-            mouseClick(findChild(panel,"expandGroup"))
             wait(30)
             compare(panel.expanded.length,1)
+            compare(panel.opened.length,0)
+            mouseClick(findChild(panel,"notice-"+ids[0]))
+            compare(panel.opened[0].kind,"checks")
             compare(panel.opened.length,1)
             const older=findChild(panel,"notice-"+ids[1])
             mouseClick(older)
@@ -49,7 +49,30 @@ Item {
             mouseClick(findChild(panel,"dismiss-"+ids[0]))
             compare(panel.opened.length,3)
             compare(panel.hidden[0],ids[0])
+            compare(panel.expanded.length,0)
+            wait(30)
+            mouseClick(findChild(panel,"notice-"+ids[1]))
+            compare(panel.opened[3].url,"https://example.org/older")
             panel.undoClear()
+        }
+        function test_folded_status_without_link() {
+            panel.history=JSON.stringify([1,2,3].map(i=>({ts:panel.now-i,key:String(i),
+                app:"omarchy-action",summary:"Workspace layout set to tiling"})))
+            const first=panel.groups[0].rows[0].id
+            wait(30)
+            const stack=findChild(panel,"notice-"+first)
+            mouseClick(stack,stack.width/2,stack.height-3)
+            compare(panel.expanded.length,1)
+            compare(panel.opened.length,0)
+            wait(30)
+            panel.unavailableId=first
+            mouseClick(findChild(panel,"collapseGroup"))
+            compare(panel.unavailableId,"")
+            wait(30)
+            findChild(panel,"notice-"+first).forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(panel.expanded.length,1)
+            compare(panel.opened.length,0)
         }
         function test_safe_destinations() {
             const row={key:"notice",app:"Mail",ts:panel.now,body:'<a href="https://example.org/a?x=3&amp;y=4">Open</a>'}
