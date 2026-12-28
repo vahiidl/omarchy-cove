@@ -14,7 +14,7 @@ For a Git-managed installation, use `omarchy plugin add https://github.com/vahii
 
 ## Updates
 
-For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1, the initial 0.23.2 runtime, the local 0.24.0 Blood build or 0.24.1 (portable or local Blood), verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
+For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1, the initial 0.23.2 runtime, the local 0.24.0 Blood build or 0.24.1–0.24.2 (portable or local Blood), verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
 
 An interrupted update leaves a marker at ~/.local/state/omarchy/cove-update-pending.json. Keep it with the matching before-cove-update-* folder. For a manual release run `python3 -B tools/manage.py resume` from the same unpacked folder. For a native checkout run it from the installed checkout. Resume checks the current files and uses current preferences. If the original version is still present, resume clears the marker and you can retry the update. If unexpected files or edits are reported, compare them privately before retrying. Never overwrite newer configuration with the snapshot.
 
@@ -26,12 +26,14 @@ An interrupted update leaves a marker at ~/.local/state/omarchy/cove-update-pend
 
 Prefer **System Settings → Diagnostics → Backups & Recovery → Return to Omarchy → Restore Omarchy**. From a terminal with working shell IPC, use `python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py deactivate` instead. This restores saved settings and disables the widget. Confirm the shortcuts, workspace layout, background, bar and Dock. Application data, Trash and private backups remain yours.
 
-If the plugin prevents the shell from loading, open a terminal in the unlocked Hyprland session. With a valid active record and working Omarchy helpers, run the following.
+If setup was interrupted or the plugin prevents the shell from loading, open a terminal in the unlocked Hyprland session. Keep the installed version, its private backup and `~/.local/state/omarchy/cove/live.json` together. With an active record or a pending first activation from 0.24.3 onward, run the following.
 
 ```bash
 python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py recover &&
   omarchy restart shell
 ```
+
+If interrupted again during setup recovery, repeat the command. The first activation record stays pending until recovery finishes. If the native workspace helper stopped before returning its layout snapshot, check individual workspace overrides against the saved layouts. Cove can safely identify only the generated default in that case. Older interrupted installations with an empty record have no saved intent. Compare their private snapshot manually before making changes.
 
 This path bypasses shell reload IPC for the managed configuration, restores the original bar and disables Cove. If an ownership check fails, keep the installation and live.json together. Compare the marked Lua section and bar entries with the original snapshot before proceeding. Never reset user configuration or remove a plugin still referenced by Lua. If the desktop is already restored but disabling failed, run `omarchy plugin disable vahid.cove`.
 

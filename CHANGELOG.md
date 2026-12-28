@@ -1,5 +1,10 @@
 # Changes
 
+## 0.24.3 · Setup recovery
+
+- Recover an interrupted first activation from the terminal, even if the shell cannot load. Cove records the intended changes before applying them and keeps the recovery record until restoration finishes.
+- Protect later changes to your preferences, wallpaper and pinned apps. A modified Cove block in Hyprland requires manual review.
+
 ## 0.24.2 · Notification stacks
 
 - Click anywhere on a stack to expand it. Click a single or expanded notification to open it. The count now appears beside the sender.

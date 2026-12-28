@@ -705,6 +705,14 @@ def reconcile_bar(current, previous, wanted, restoring):
     return True
 
 
+def disable_widget(data):
+    disabled = data.setdefault("disabledPlugins", [])
+    if PLUGIN not in disabled:
+        disabled.append(PLUGIN)
+    for section, rows in data["bar"]["layout"].items():
+        data["bar"]["layout"][section] = [row for row in rows if row["id"] != PLUGIN]
+
+
 def set_shell(original, old, new, pins_override=None, recovery=False):
     before = SHELL.read_bytes()
     data = json.loads(before)
@@ -810,11 +818,7 @@ def set_shell(original, old, new, pins_override=None, recovery=False):
         # shell.json is still usable even when the plugin will not load.
         if new:
             raise ValueError("Recovery requires a return to the saved desktop")
-        disabled = data.setdefault("disabledPlugins", [])
-        if PLUGIN not in disabled:
-            disabled.append(PLUGIN)
-        for section, rows in data["bar"]["layout"].items():
-            data["bar"]["layout"][section] = [row for row in rows if row["id"] != PLUGIN]
+        disable_widget(data)
         atomic(SHELL, encode(data), before)
         return
     if data == json.loads(before):
@@ -1080,7 +1084,15 @@ def change(record, old, new, choices=None, profile=None, upgrade=False, recovery
         refresh_print = upgrade and isinstance(new.get("wallpaper"), int)
         if new and (refresh_print or not previous_color or not old or wall(old,record)!=wall(new,record)):
             previous_color=image_info(wall(new,record),True)
-        atomic(PREFS, encode({**new,"wallColor":previous_color} if new and previous_color else new))
+        preferences = encode({**new,"wallColor":previous_color} if new and previous_color else new)
+        if "activation" in record:
+            # Include the computed wallpaper color. Only undo this exact write.
+            record["activation"]["preferences"] = {
+                "before": previous_prefs.decode() if PREFS.exists() else None,
+                "digest": hashlib.sha256(preferences).hexdigest(),
+            }
+            atomic(LIVE, encode(record))
+        atomic(PREFS, preferences)
         before_shell = SHELL.read_bytes()
         set_shell(original, old, new, profile.get("pins") if profile else None, recovery=recovery)
         after_shell = SHELL.read_bytes()
@@ -1108,7 +1120,9 @@ def change(record, old, new, choices=None, profile=None, upgrade=False, recovery
                                   if k in DEFAULTS and old.get(k,DEFAULTS.get(k)) != new[k]}}
             if snapshot["values"]:
                 record["history"] = ([snapshot] + record.get("history",[]))[:10]
-        atomic(LIVE, encode({**record, "applied": new}))
+        committed = {**record, "applied": new}
+        committed.pop("activation", None)
+        atomic(LIVE, encode(committed))
     except Exception as error:
         errors = []
         for back in reversed(undo):
@@ -1123,8 +1137,65 @@ def change(record, old, new, choices=None, profile=None, upgrade=False, recovery
         raise
 
 
+INTERRUPTED = "Cove setup was interrupted. Run python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py recover before retrying."
+
+
+def recover_activation(record):
+    # A process can die on either side of any write. Compare actual state
+    # with the intended state on every retry, including after a second exit.
+    pending = record["activation"]
+    target = validate(pending["target"])
+    if record["applied"] or any(p.is_symlink() for p in (SHELL, HYPR, PREFS)):
+        raise ValueError("Check the activation record and configuration links before recovery")
+    lua = HYPR.read_bytes()
+    if b"vahid.cove" in lua:
+        set_block(target, {}, record["shortcuts"])
+
+    before = SHELL.read_bytes()
+    data = json.loads(before)
+    rows = data["bar"]["layout"]
+    if "preferences" in pending and rows != record["original"]["bar"]["layout"] and any(
+            item.get("id") == PLUGIN and item.get("control") for group in rows.values() for item in group):
+        # Use the normal ownership checks and preserve unrelated edits.
+        set_shell(record["original"], target, {}, recovery=True)
+    else:
+        # Setup never reached shell.json, or recovery already restored it.
+        disable_widget(data)
+        if data != json.loads(before):
+            atomic(SHELL, encode(data), before)
+
+    saved = pending.get("preferences")
+    if saved and PREFS.is_file():
+        current = PREFS.read_bytes()
+        if hashlib.sha256(current).hexdigest() == saved["digest"]:
+            if saved["before"] is None:
+                PREFS.unlink()
+            else:
+                atomic(PREFS, saved["before"].encode(), current)
+
+    mode = THEMES[target["appearance"]]
+    if mode != record["theme"] and (CURRENT / "theme.name").read_text().strip() == mode:
+        select_theme(record["theme"])
+    background = (CURRENT / "background").resolve()
+    if background == wall(target, record).resolve() and background != wall({}, record).resolve():
+        run("omarchy", "theme", "bg", "set", str(wall({}, record)))
+    # First activation preserves system icons. Workspace layouts are opt-in.
+    if pending["layout"]:
+        if "floating" not in record:
+            # The native layout helper may have exited before returning its
+            # snapshot. Only the exact generated default is known at this point.
+            record["floating"] = {"default.lua": 'o.workspace_mode({ default = "floating" })\n'}
+        restore_modes(record, recovery=True)
+    record.pop("activation")
+    atomic(LIVE, encode(record))
+    return {"restored": True, "restartShell": True}
+
+
 def doctor():
     # Keep this path read-only, including on an unconfigured desktop.
+    record=json.loads(LIVE.read_bytes()) if LIVE.is_file() else {}
+    if "activation" in record:
+        raise ValueError(INTERRUPTED)
     missing = [exe for exe in ("omarchy", "omarchy-shell", "hyprctl", "magick", "omarchy-dock", "quickshell", "gio", "xdg-mime",
                                 "omarchy-hyprland-window-minimize") if not shutil.which(exe)]
     if missing:
@@ -1158,7 +1229,6 @@ def doctor():
     check_hypr()
     system_options()
     layouts()
-    record=json.loads(LIVE.read_bytes()) if LIVE.is_file() else {}
     active=bool(record.get("applied"))
     plan=record.get("shortcuts",{}) if active else shortcut_plan()
     if active and not matching_block(HYPR.read_bytes(),record["applied"],plan):
@@ -1180,8 +1250,12 @@ def enable(options=None):
         raise ValueError("Invalid setup switch")
     prefs = {**DEFAULTS, "appearance": options.get("appearance",DEFAULTS["appearance"])}
     validate(prefs)
-    if LIVE.exists() and json.loads(LIVE.read_bytes())["applied"]:
-        raise ValueError("Cove already configured. See live.json.")
+    if LIVE.exists():
+        prior = json.loads(LIVE.read_bytes())
+        if "activation" in prior:
+            raise ValueError(INTERRUPTED)
+        if prior["applied"]:
+            raise ValueError("Cove already configured. See live.json.")
     before = json.loads(SHELL.read_bytes())
     original = {"bar": before["bar"], "dock": before.get("dock", {})}
     if "disabledPlugins" in before:
@@ -1210,10 +1284,12 @@ def enable(options=None):
     record["coveIcons"] = record["icons"]
     put_assets()
     install_menu()
+    change_layout = not options.get("keepLayout") and set(record["modes"]) <= {"default.lua"}
+    record["activation"] = {"target": prefs, "layout": change_layout}
     atomic(LIVE, encode(record))
     # Omarchy keeps occupied desktops in their previous layout. Preserve explicit
     # per-desktop overrides too, even on a currently empty desktop.
-    if not options.get("keepLayout") and set(record["modes"]) <= {"default.lua"}:
+    if change_layout:
         try:
             run("omarchy", "hyprland", "workspace", "layout", "default", "floating")
             record["floating"] = saved_modes()
@@ -1386,6 +1462,8 @@ def main(action, options):
     if action == "status":
         # live.json is replaced atomically. Reading it never needs a writable home.
         record=json.loads(LIVE.read_bytes())
+        if "activation" in record:
+            raise ValueError(INTERRUPTED)
         applied = split_dock_files(record["applied"])
         applied.pop("searchIcon",None)
         validate(applied)
@@ -1422,6 +1500,10 @@ def main(action, options):
         if action == "enable":
             return {**enable(), "fontCache":font_health.inspect(FONT_CACHE)}
         record = json.loads(LIVE.read_bytes())
+        if "activation" in record:
+            if action == "recover":
+                return recover_activation(record)
+            raise ValueError(INTERRUPTED)
         old = split_dock_files(record["applied"])
         validate({k:v for k,v in old.items() if k != "searchIcon"})
         if not old:

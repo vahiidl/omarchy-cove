@@ -202,6 +202,126 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n")
         self.restored()
 
+    def interrupt_write(self, action, path):
+        # Stop a separate process immediately after the real atomic write.
+        # No Python rollback or finally blocks run in the exiting child.
+        c=self.c
+        write=c.atomic
+        def stop_after(dest,*args,**kwargs):
+            write(dest,*args,**kwargs)
+            if dest==path:
+                os._exit(73)
+        pid=os.fork()
+        if pid==0:
+            try:
+                with patch.object(c,"atomic",stop_after):
+                    c.main(action,{})
+            finally:
+                os._exit(1)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]),73)
+        self.assertIn("activation",json.loads(c.LIVE.read_bytes()))
+
+    def recover_interruption(self):
+        c=self.c
+        pending=c.LIVE.read_bytes()
+        for action in ("enable","activate","doctor","status"):
+            with self.assertRaisesRegex(ValueError,"recover"):
+                c.main(action,{})
+        self.assertEqual(c.LIVE.read_bytes(),pending)
+        self.fail=True
+        self.assertTrue(c.main("recover",{})["restartShell"])
+        self.assertTrue(self.fail, "Recovery must not require shell IPC")
+        self.assertNotIn("activation",json.loads(c.LIVE.read_bytes()))
+        self.assertFalse(json.loads(c.LIVE.read_bytes())["applied"])
+        data=json.loads(c.SHELL.read_bytes())
+        self.assertIn(c.PLUGIN,data["disabledPlugins"])
+        self.assertNotIn("omarchy.dock",data["disabledPlugins"])
+        self.assertNotIn(c.PLUGIN,json.dumps(data["bar"]))
+        self.assertEqual((c.CURRENT/"background").resolve().name,"original.png")
+        self.restored()
+
+    def test_interrupted_before_layout(self):
+        c=self.c
+        self.interrupt_write("enable",c.LIVE)
+        self.recover_interruption()
+        self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n")
+
+    def test_interrupted_native_layout(self):
+        c=self.c
+        def stop_in_layout(*args,**kwargs):
+            if args[:5]==("omarchy","hyprland","workspace","layout","default"):
+                (c.LAYOUT/"default.lua").write_text('o.workspace_mode({ default = "floating" })\n')
+                raise SystemExit
+            return self.fake(*args,**kwargs)
+        with patch.object(c,"run",stop_in_layout), self.assertRaises(SystemExit):
+            c.main("enable",{})
+        self.recover_interruption()
+
+    def test_interrupted_theme_and_later_wallpaper(self):
+        c=self.c
+        def stop_after_theme(*args,**kwargs):
+            result=self.fake(*args,**kwargs)
+            if args[:3]==("omarchy","theme","set"):
+                raise SystemExit
+            return result
+        with patch.object(c,"run",stop_after_theme), self.assertRaises(SystemExit):
+            c.main("activate",{"keepLayout":True})
+        newer=c.CURRENT/"new.png"
+        newer.write_bytes(b"later wallpaper")
+        (c.CURRENT/"background").unlink()
+        (c.CURRENT/"background").symlink_to(newer)
+        c.main("recover",{})
+        self.assertEqual((c.CURRENT/"background").resolve(),newer)
+        self.assertEqual((c.CURRENT/"theme.name").read_text(),"existing")
+
+    def test_interrupted_after_hyprland(self):
+        c=self.c
+        self.interrupt_write("enable",c.HYPR)
+        self.assertIn(b"-- BEGIN vahid.cove",c.HYPR.read_bytes())
+        c.HYPR.write_bytes(c.HYPR.read_bytes()+b"-- later change\n")
+        self.recover_interruption()
+        self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n-- later change\n")
+        self.assertFalse(c.PREFS.exists())
+
+    def test_interrupted_after_preferences(self):
+        c=self.c
+        c.SAVE.mkdir(parents=True,exist_ok=True)
+        prior=b'{"custom":"keep this"}\n'
+        c.PREFS.write_bytes(prior)
+        self.interrupt_write("enable",c.PREFS)
+        self.assertNotEqual(c.PREFS.read_bytes(),prior)
+        self.recover_interruption()
+        self.assertEqual(c.PREFS.read_bytes(),prior)
+
+    def test_interrupted_after_shell_and_during_recovery(self):
+        c=self.c
+        self.interrupt_write("enable",c.SHELL)
+        data=json.loads(c.SHELL.read_bytes())
+        data["dock"]["pinned"].append("user-pin")
+        data["other"]={"custom":True}
+        c.SHELL.write_bytes(c.encode(data))
+        c.PREFS.write_bytes(b'{"newer":true}')
+        self.interrupt_write("recover",c.SHELL)
+        self.recover_interruption()
+        recovered=json.loads(c.SHELL.read_bytes())
+        self.assertEqual(recovered["dock"]["pinned"],["example","user-pin"])
+        self.assertEqual(recovered["other"],data["other"])
+        self.assertEqual(c.PREFS.read_bytes(),b'{"newer":true}')
+        self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n")
+
+    def test_interrupted_setup_keeps_modified_block(self):
+        c=self.c
+        self.interrupt_write("enable",c.SHELL)
+        valid=c.HYPR.read_bytes()
+        edited=valid.replace(b"-- BEGIN vahid.cove",b"-- BEGIN vahid.cove\n-- edited")
+        c.HYPR.write_bytes(edited)
+        with self.assertRaisesRegex(ValueError,"changed externally"):
+            c.main("recover",{})
+        self.assertEqual(c.HYPR.read_bytes(),edited)
+        c.HYPR.write_bytes(valid)
+        self.recover_interruption()
+        self.assertFalse(c.PREFS.exists())
+
     def test_upgrade_prints_only_when_owned(self):
         import hashlib
         c=self.c

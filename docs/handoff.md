@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## 0.24.3 · Activation recovery
+
+`enable()` in `cove.py` records `activation.target` and the layout choice in private `live.json` before applying desktop changes. `change()` saves the previous preferences and a digest of the intended write, then commits the active record in one replacement. Never treat a pending record as an unused installation.
+
+`recover_activation()` runs under the same lock as setup. It checks which changes are present, uses the managed block and shell ownership checks, and removes the pending record last. Keep the bar and Dock restoration independent of a working shell. To add a setting, record its intended state before writing it and test both sides of that write in `tests/test_system.py`. See [terminal recovery and removal](release.md#recovery).
+
 ## 0.24.1
 
 In 0.24.2, `ui/NotificationCenter.qml` expands folded stacks before attempting any action. Only single or expanded cards resolve a destination. Dismiss, Show Less and diagnosis have independent buttons. Run `qmltestrunner -input tests/tst_notifications.qml` in the offscreen environment from `tests/check.sh`. Resolve the selected identity again through `NoticeModel.js` before using `NoticeTargets.js`. Never execute arbitrary history commands. The native notification picker remains available for sender-specific actions.

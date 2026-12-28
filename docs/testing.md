@@ -2,6 +2,10 @@
 
 See the [local Blood build](blood.md) for the helper comparisons and time to populated Settings pages.
 
+## 0.24.3 · Interrupted setup
+
+The desktop tests use a disposable home and fake desktop commands. A child process exits immediately after each selected write, skipping in-memory cleanup. Recovery runs in the parent and checks preferences, shell settings, the Hyprland block, theme, wallpaper and workspace layouts. The suite also interrupts recovery itself and checks that subsequent user changes survive. Run `bash tests/check.sh` for the full suite. These tests do not simulate a power outage or a filesystem failure.
+
 ## 0.23 Settings checks
 
 Run `bash tests/check.sh` from the project root. Qt tests cover the sidebar, search ranking, compact order, history, draft comparison, accents and close confirmation at 100% and 125%. The isolated Quickshell lab opens every detail page, verifies its title and sidebar selection, checks Back and Menu Bar scroll restoration and simulates a DNS change during blocked navigation. It switches a fake wireless radio on and off and requests a window close while a draft is pending. The visual test verifies that all six wallpaper tiles load and compares the large preview to the expected artwork after every selection. Device commands, the hostname and the General preview use fixtures. Activity Monitor can show actual host usage and must stay private. Use `--capture` to review the images locally.

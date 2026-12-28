@@ -3,7 +3,7 @@
   "id": "vahid.cove",
   "name": "Cove",
   "author": "Cove contributors",
-  "version": "0.24.2",
+  "version": "0.24.3",
   "description": "A macOS-inspired Dock, menu bar, Control Center and System Settings for Omarchy.",
   "kinds": [
     "bar-widget",
