@@ -1,4 +1,4 @@
-"""Render two silent demos from isolated QML layers on a fixed frame clock."""
+"""Render gallery stills and the Settings walkthrough, and trim the Cove reel for the listing."""
 from functools import lru_cache
 import json
 import math
@@ -103,7 +103,7 @@ def target(scene, name, origin):
     return (x+origin[0], y+origin[1])
 
 
-def desktop(t, cursor=True, listing=False):
+def desktop(t, cursor=True):
     frame = cairo.ImageSurface(cairo.FORMAT_RGB24, 1600, 900)
     c = cairo.Context(frame)
     left, right = (144, 78), (1182, 51)
@@ -130,8 +130,6 @@ def desktop(t, cursor=True, listing=False):
         path = [(0, park), (.38, (first,855)), (3.18, (last,855)), (3.98,activity),
                 (4.39,activity), (5.15,back), (5.59,back), (6.42,light), (7.48,light),
                 (8.19,dark), (8.87,dark), (9.94,park), (10,park)]
-        if listing:
-            path = path[:7]+[(6,park)]
         if .38 <= t <= 3.18:
             u = (1-math.cos(math.pi*(t-.38)/2.8))/2
             path = [(0,(first+(last-first)*u,855))]
@@ -180,8 +178,8 @@ def preferences(t):
     return frame
 
 
-def render(name, scene, size):
-    path = media / (name+".mp4")
+def render(path, scene, size):
+    path.parent.mkdir(exist_ok=True, parents=True)
     cmd = ff+["-f","rawvideo","-pix_fmt","bgr0","-s",size,"-framerate","60","-i","-",
               "-an","-c:v","libx264","-preset","fast","-threads","6","-crf","15",
               "-pix_fmt","yuv420p","-movflags","+faststart",str(path)]
@@ -195,8 +193,8 @@ def render(name, scene, size):
     info = json.loads(sp.check_output(["ffprobe","-v","error","-show_streams","-of","json",str(path)]))
     stream, = info["streams"]
     assert stream["avg_frame_rate"]=="60/1" and stream["nb_frames"]=="600"
-    preview(path,scene,size,media/(name+".gif"),500)
-    print(f"Rendered {name} with 600 video frames and 500 preview frames",flush=True)
+    preview(path,scene,size,path.with_suffix(".gif"),500)
+    print(f"Rendered {path} with 600 video frames and 500 preview frames",flush=True)
 
 
 def preview(path, scene, size, gif, frames):
@@ -219,8 +217,22 @@ def preview(path, scene, size, gif, frames):
     info = json.loads(sp.check_output(["ffprobe","-v","error","-show_streams","-of","json",str(gif)]))
     stream, = info["streams"]
     assert stream["nb_frames"]==str(frames)
-    if gif.name=="preview.gif":
-        assert frames<=300 and frames*stream["width"]*stream["height"]<=120_000_000
+
+
+def listing():
+    # Keep the title, Dock, Activity, appearance switch and wallpaper reveal.
+    path = media / "cove-instrumental.mp4"
+    cuts = [(0.65,1.27), (1.83,4.00), (5.25,7.23), (9.05,10.64), (11.02,13.89), (14,14.7)]
+    keep = "+".join(f"between(t,{a},{b})" for a,b in cuts)
+    filters = (f"select='{keep}',setpts=N/60/TB,fps=20,scale=768:-2:flags=lanczos,split[a][b];"
+               "[a]palettegen=stats_mode=full[p];"
+               "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+    sp.run(ff+["-i",str(path),"-filter_complex_threads","3","-filter_complex",filters,
+               "-loop","0","preview.gif"],check=True)
+    stream, = json.loads(sp.check_output(["ffprobe","-v","error","-show_streams","-of","json",
+                                          "preview.gif"]))["streams"]
+    frames = int(stream["nb_frames"])
+    assert frames==200 and frames*stream["width"]*stream["height"]<=120_000_000
 
 
 media.mkdir(exist_ok=True)
@@ -233,7 +245,7 @@ for file,t in [(media/"dark.jpg",0),(media/"light.jpg",7.5),(Path("preview.jpg")
     sp.run(ff+["-f","rawvideo","-pix_fmt","bgr0","-s","1600x900","-i","-","-frames:v","1",
                "-q:v","2",str(file)],input=frame.get_data(),check=True)
 if "--video" in sys.argv:
-    render("cove",desktop,"1600x900")
-    render("settings",preferences,"1120x800")
+    render(Path("dist/gallery/cove.mp4"),desktop,"1600x900")
+    render(media/"settings.mp4",preferences,"1120x800")
 if "--video" in sys.argv or "--listing" in sys.argv:
-    preview(media/"cove.mp4",lambda t: desktop(t,listing=True),"1600x900",Path("preview.gif"),300)
+    listing()

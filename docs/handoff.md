@@ -40,7 +40,7 @@ Follow [the native build and test guide](blood.md) for the current helper bounda
 
 ## 0.23.2 Demo capture
 
-Follow [the test report](testing.md) for the isolated gallery. tools/Showcase.qml exports real QML layers and button positions. tools/record.py uses those positions on the two timelines. Change sample device data in tests/showcase.sh only. Keep the gallery disconnected from real services and check both silent videos and animated previews before updating the README.
+Follow [the test report](testing.md) for the isolated gallery. tools/Showcase.qml exports real QML layers and button positions. tools/record.py uses those positions on the two timelines. Change sample device data in tests/showcase.sh only. Keep the gallery disconnected from real services. The README and marketplace share preview.gif, cut from media/cove-instrumental.mp4. The gallery keeps its silent desktop study in dist/gallery/ so it cannot overwrite the edited reel.
 
 ## 0.23.2 Responsiveness
 

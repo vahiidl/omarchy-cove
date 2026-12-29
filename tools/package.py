@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = """manifest.json LICENSE CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/settings.md media/general.png docs/guide.md docs/testing.md docs/blood.md docs/roadmap.md tools/profile.py tools/manage.py tools/package.py Welcome.qml assets/cove.svg media/controls.png media/dark.jpg media/light.jpg media/cove.mp4 media/cove.gif preview.gif preview.jpg media/settings.mp4 media/settings.gif README.md docs/live.md docs/release.md docs/artwork.md
+FILES = """manifest.json LICENSE CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/settings.md media/general.png docs/guide.md docs/testing.md docs/blood.md docs/roadmap.md tools/profile.py tools/manage.py tools/package.py Welcome.qml assets/cove.svg media/controls.png media/dark.jpg media/light.jpg media/cove-instrumental.mp4 preview.gif preview.jpg media/settings.mp4 media/settings.gif README.md docs/live.md docs/release.md docs/artwork.md
 StatusBar.qml KeyboardMenu.qml ui/Keymap.js PanelHost.qml GlassPanel.qml BlurState.qml CaptureState.qml DesktopFiles.qml Dashboard.qml Stage.qml Apps.qml Studio.qml Widgets.qml FileStack.qml ui/FileSymbol.qml Overview.qml ControlCenter.qml Cove.qml Devices.qml DeviceControls.qml Dock.qml DockOrder.qml Motion.qml StatusIcons.qml Switcher.qml Wallpapers.qml
 appmenu.py studio.py build_tiles.py cove.py font_health.py settings_data.py switcher.lua titlebars.lua i18n/en.json i18n/nl.json i18n/de.json
 assets/california/Point-Reyes.jpg assets/california/Yosemite-Sunrise.jpg

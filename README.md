@@ -1,14 +1,12 @@
-# Cove for Omarchy
+# <img src="assets/cove.svg" width="38" alt=""> Cove for Omarchy
 
 Cove adds a macOS-inspired Dock, menu bar, Control Center and System Settings to Omarchy. **Super+Space** still opens Omarchy’s launcher.
 
 **0.24.5 beta** · Tested on Omarchy 4.6.3 · [Install](#install) · [Update](docs/release.md#updates) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-[![Hovering over the Dock, opening Control Center and switching to light mode](media/cove.gif)](media/cove.mp4)
+[![Cove’s Dock, Control Center, Activity, light and dark appearance, and Lake wallpaper](preview.gif)](media/cove-instrumental.mp4)
 
-[Desktop video](media/cove.mp4) · [System Settings video](media/settings.mp4) · 10 seconds each, silent, 60 fps
-
-[![Opening About, returning to General and choosing a wallpaper](media/settings.gif)](media/settings.mp4)
+**[Watch the 18-second demo with music](https://raw.githubusercontent.com/vahiidl/omarchy-cove/main/media/cove-instrumental.mp4)** · [Download MP4](media/cove-instrumental.mp4) · [System Settings walkthrough](media/settings.mp4)
 
 | Light | Dark |
 | --- | --- |

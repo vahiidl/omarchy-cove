@@ -67,17 +67,21 @@ class ReleaseTest(unittest.TestCase):
             with (ROOT/name).open("rb") as stream:
                 self.assertEqual(struct.unpack(">II",stream.read(24)[16:]),(3840,2160))
         self.assertEqual((ROOT/"preview.jpg").read_bytes()[:2],b"\xff\xd8")
-        for name in ("preview.gif","media/cove.gif","media/settings.gif"):
+        for name in ("preview.gif","media/settings.gif"):
             gif=(ROOT/name).read_bytes()
             self.assertIn(gif[:6],(b"GIF87a",b"GIF89a"))
             w,h=struct.unpack("<HH",gif[6:10])
             self.assertTrue(0<w*h<=40_000_000 and len(gif)<50_000_000)
         for name in ("dark","light"):
             self.assertEqual((ROOT/"media"/(name+".jpg")).read_bytes()[:2],b"\xff\xd8")
-        for name in ("cove","settings"):
+        readme=(ROOT/"README.md").read_text()
+        self.assertIn('src="assets/cove.svg"',readme)
+        self.assertIn('](preview.gif)](media/cove-instrumental.mp4)',readme)
+        for name in ("cove-instrumental","settings"):
             video=ROOT/"media"/(name+".mp4")
             self.assertEqual(video.read_bytes()[4:8],b"ftyp")
-            self.assertIn(f"(media/{name}.mp4)",(ROOT/"README.md").read_text())
+            self.assertIn(f"(media/{name}.mp4)",readme)
+            self.assertIn(f"media/{name}.mp4",FILES)
 
     def test_local_native_build(self):
         binary = self.state.parent/"test-binary"

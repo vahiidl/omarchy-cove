@@ -11,7 +11,7 @@ The following two JPEGs are distributed unchanged, with their own [CC BY-SA 3.0 
 
 Arc Light, Arc Dark, Gold, Lake, Coast and Prism are original procedural illustrations rendered at 3840 × 2160. The source in `tools/art/wallpapers.mjs` draws vector curves and seeded landscapes. From the source tree, run `node tools/art/wallpapers.mjs` with librsvg available to regenerate the PNGs. The generator replaces the six source images. Review the results before packaging. The original wave logo, launcher art, status glyphs and illustrations share the project’s [0BSD license](../LICENSE).
 
-The desktop and Settings videos and their animated previews show a staged session with Cove UI and artificial entries. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.
+The desktop and Settings videos and their animated previews show a staged session with Cove UI and artificial entries. The 18-second Cove reel uses music and transition effects generated with Sound. The Settings walkthrough is silent. No reference screenshots or user desktop captures are bundled. Applications, brand names and marks remain their owners’ property.
 
 ## Arc intros
 

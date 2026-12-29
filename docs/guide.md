@@ -1,5 +1,9 @@
 # Using Cove
 
+[![Opening About, returning to General and choosing a wallpaper](../media/settings.gif)](../media/settings.mp4)
+
+[Watch the silent System Settings walkthrough](../media/settings.mp4) · 10 seconds
+
 ## Activity and shelf
 
 Open **Control Center → Activity**. Choose a duration in Focus to see remaining minutes here. The next two reminders or local calendar events appear when available. Choose **Add clipboard** to retain plain text or drop local files and text on the drop zone. Drag the label to another app, or click Copy for text or the file URI. A file stays in its original location. Clear removes the references. Each display has room for ten items. Lock, presentation privacy and shell reload discard them. Clearing the shelf leaves the system clipboard and any external clipboard history intact. Avoid putting secrets on it.
