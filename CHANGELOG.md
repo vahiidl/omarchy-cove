@@ -1,5 +1,10 @@
 # Changes
 
+## 0.24.5 · Alt+Tab
+
+- Releasing either Alt key now has a second way to finish switching. If only the Alt+Tab shortcut arrives, Cove selects the highlighted app after a short pause.
+- The first switch after startup checks the active window even while the shell is still loading its focus history.
+
 ## 0.24.4 · Workspace recovery
 
 - Cove records the complete workspace layout plan before applying it. Recovery preserves later edits and checks the restored files before reporting success.

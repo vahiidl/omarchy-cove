@@ -2,6 +2,10 @@
 
 See the [local Blood build](blood.md) for the helper comparisons and time to populated Settings pages.
 
+## 0.24.5 · Alt+Tab
+
+Run `bash tests/hyprland-smoke.sh --switch` on a test host with a render node. The lab starts a private Hyprland compositor inside headless Sway. Two temporary Foot windows receive synthetic chords. The test checks focus, both overlay layers, Alt+Escape, repeated Tab, reverse order, both Alt keys and a modifier without a separate key event. It then removes the original release binding inside the lab and repeats the checks.
+
 ## 0.24.4 · Workspace layouts
 
 Run `python3 -B tests/test_system.py` in the isolated environment from `tests/check.sh`. The workspace tests stop setup after each numbered file and the default, interrupt restoration, introduce a later edit and simulate an incomplete removal. They also check recovery with no previous default and an older record missing the file list.

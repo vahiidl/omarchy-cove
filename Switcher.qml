@@ -528,7 +528,9 @@ Item {
             const id = entries.get(appId)?.id || appId
             windows.push({ id: id, address: client.address, rank: client.lastIpcObject?.focusHistoryID })
         }
-        const groups = SwitchModel.group(windows, activeAddress, history)
+        // The first activeToplevel update can arrive after the initial client list.
+        const active = activeAddress || Hyprland.toplevels.values.find(t => t.activated || t.wayland?.activated)?.address
+        const groups = SwitchModel.group(windows, active, history)
         for (const app of groups) {
             const entry = DesktopEntries.byId(app.id) || entries.get(app.id)
             app.name = entry?.name || app.id.split(".").pop()
@@ -549,13 +551,17 @@ Item {
         }
         current = SwitchModel.advance(current, direction, apps.length)
         expiry.restart()
+        if (!alt.pressed) unpaired.restart()
+        else unpaired.stop()
     }
     function cancel() {
         current = -1
         expiry.stop()
+        unpaired.stop()
         apps = []
     }
     function commit() {
+        if (!switching) return
         const chosen = apps[current]
         cancel()
         if (!chosen || locked) return
@@ -585,8 +591,17 @@ Item {
             return
         }
     }
-    // Never let an omitted Alt release strand either layer. Pointer motion
-    // cannot extend the deadline and a late release has no target to activate.
+    // A normal global shortcut gets a release paired to its press even if
+    // the separate release-only binding is suppressed. Either can win.
+    GlobalShortcut {
+        id: alt
+        appid: "cove"; name: "alt"; description: "Hold app switcher"
+        onPressed: unpaired.stop()
+        onReleased: root.commit()
+    }
+    // A remapped modifier or shell reload can supply Alt+Tab without an
+    // Alt press. Finish the choice promptly if neither release arrives.
+    Timer { id: unpaired; interval: 180; onTriggered: if (!alt.pressed) root.commit() }
     Timer { id: expiry; interval: 2500; onTriggered: root.cancel() }
     GlobalShortcut { appid: "cove"; name: "next"; description: "Next app"; onPressed: root.step(1) }
     GlobalShortcut { appid: "cove"; name: "previous"; description: "Previous app"; onPressed: root.step(-1) }

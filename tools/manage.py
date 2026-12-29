@@ -174,7 +174,9 @@ PREVIOUS={"e3fce39fed3cdf106a877e7fc717ff0a3142a84d36fdc2ac41a9cef5fcce4b94",
           "d9693fb2caef5f47c9b3e6395265ed7f99e4aecdb0005053440b6f3d05561723",
           "9aa826eaff5ceeffdbb9da213f906844dfdfd4eaf18cc94595ef3b55a2cafbee",
           "53bb235153a7e5b2851f9abae0f4620f570c104aad2293f4b418bbb2bb001da6",
-          "486742c8dc16ed351d8d73fbb4c22bdac7d92a150075c98ca9cb17928761b2dc"}
+          "486742c8dc16ed351d8d73fbb4c22bdac7d92a150075c98ca9cb17928761b2dc",
+          "03f07e90c66471b9c0f659b24feb6538d294f462376fab65f9003c7f0d738b69",
+          "fb0cfacadc70ae78fd4634b8b0970293fd9f3e367c9fda3ebdee6d893e72c568"}
 
 
 def update_local():

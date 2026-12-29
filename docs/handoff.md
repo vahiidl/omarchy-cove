@@ -1,5 +1,9 @@
 # Engineering handoff
 
+## 0.24.5 · Alt+Tab
+
+`switcher.lua` keeps the non-consuming release binding and adds a paired global shortcut on Alt. `Switcher.qml` clears the selection before dispatching focus so either signal can finish once. A modifier-only chord gets a 180 ms fallback. Keep the independent cancellation timer for abandoned holds. Changes to the generated Lua must still match existing managed blocks exactly on upgrade and removal. See [release and recovery](release.md) and [switcher tests](testing.md). Keep user shortcuts outside the managed block.
+
 ## 0.24.4 · Workspace layouts
 
 Leave Keep workspace layout selected to preserve the existing setup. If the user opts into floating and has no numbered overrides, `plan_layout()` runs Omarchy's own default layout helper with a private XDG state directory. Validate its output against the installed Omarchy API before changing the supported version. The helper also requests a reload and sends a notification. Keep it behind explicit Apply.

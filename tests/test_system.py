@@ -769,7 +769,7 @@ assert(command=="omarchy-shell coveDesktop overview")
     def test_glass_rule_upgrade(self):
         c=self.c
         c.main("enable",{})
-        old=c.HYPR.read_text().replace(c.GLASS_RULE,"")
+        old=c.HYPR.read_text().replace(c.ALT_HOLD.decode(),"").replace(c.GLASS_RULE,"")
         c.HYPR.write_text(old)
         self.assertTrue(c.main("doctor",{})["ok"])
         c.main("upgrade",{})
@@ -932,6 +932,21 @@ assert(command=="omarchy-shell coveDesktop overview")
         self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n")
         self.restored()
 
+    def test_switcher_upgrade(self):
+        c=self.c
+        c.main("enable",{})
+        current=c.HYPR.read_bytes()
+        self.assertEqual(current.count(c.ALT_HOLD),1)
+        previous=current.replace(c.ALT_HOLD,b"")
+        c.HYPR.write_bytes(previous.replace(b"Select Cove app",b"Custom switch"))
+        with self.assertRaisesRegex(ValueError,"changed externally"):
+            c.main("upgrade",{})
+        c.HYPR.write_bytes(previous)
+        c.main("upgrade",{})
+        self.assertEqual(c.HYPR.read_bytes(),current)
+        c.main("restore",{})
+        self.assertEqual(c.HYPR.read_bytes(),b"-- user config\n")
+
     def test_existing_install(self):
         c=self.c
         c.main("enable",{})
@@ -939,7 +954,7 @@ assert(command=="omarchy-shell coveDesktop overview")
         record["shortcuts"]["search"]=True
         record["applied"]["searchIcon"]=True
         c.LIVE.write_bytes(c.encode(record))
-        lua=c.HYPR.read_text().replace("dock|apps|switcher|overview","dock|apps|search|switcher")
+        lua=c.HYPR.read_text().replace(c.ALT_HOLD.decode(),"").replace("dock|apps|switcher|overview","dock|apps|search|switcher")
         lua=lua.replace("end\nif hl.plugin", 'end\no.bind("ALT + SPACE", "Search apps and windows", hl.dsp.global("cove:search"))\nif hl.plugin')
         c.HYPR.write_text(lua)
         for theme in c.THEMES:

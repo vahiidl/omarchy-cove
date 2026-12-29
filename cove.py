@@ -338,8 +338,17 @@ def frames(data, enabled):
     return data
 
 
+# 0.24.4 and earlier only installed the release binding. Accept the exact
+# previous block for upgrade, rollback and removal, including old glass rules.
+ALT_HOLD = (b'    o.bind(key, "Hold Cove switcher", hl.dsp.global("cove:alt"),\n'
+            b'        { transparent = true, ignore_mods = true, non_consuming = true })\n')
+
+
 def matching_block(data, prefs, plan):
     expected = block(prefs, plan)
+    if expected in data:
+        return expected
+    expected = expected.replace(ALT_HOLD, b"")
     if expected in data:
         return expected
     previous=expected.replace(GLASS_RULE.encode(),b"")

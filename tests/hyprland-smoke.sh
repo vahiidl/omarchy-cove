@@ -2,7 +2,7 @@
 # Real Hyprland focus handling nested in headless Sway. No user bus or display.
 set -Eeuo pipefail
 if [[ ${1:-} != clean ]]; then
-    exec env -i USER="$USER" LOGNAME="$USER" PATH=/usr/bin LANG=C.UTF-8 bash "$0" clean
+    exec env -i USER="$USER" LOGNAME="$USER" PATH=/usr/bin LANG=C.UTF-8 bash "$0" clean "$@"
 fi
 unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE HYPRLAND_CMD SWAYSOCK I3SOCK
 project=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,8 +17,12 @@ for c in omarchy omarchy-shell omarchy-dock hyprctl xdg-user-dir xdg-open gio sy
 chmod +x bin/*
 echo "Private lab $HOME"
 clean() {
-    for proc in "${pid:-}" "${windowpid:-}" "${mousepid:-}" "${hypid:-}" "${relay:-}" "${swaypid:-}"; do
-        if [[ -n $proc ]]; then kill "$proc" 2>/dev/null || true; fi
+    for proc in "${pid:-}" "${windowpid:-}" "${secondpid:-}" "${mousepid:-}" "${hypid:-}" "${relay:-}" "${swaypid:-}"; do
+        if [[ -n $proc ]]; then
+            kill "$proc" 2>/dev/null || true
+            # Keep the parent display alive until its child finishes teardown.
+            if [[ "$proc" == "${hypid:-}" ]]; then wait "$proc" || true; fi
+        fi
     done
     wait || true
     if [[ "$HOME" == /tmp/cove-dock.* ]]; then rm -rf -- "$HOME"; fi
@@ -39,6 +43,11 @@ hl.config({general={gaps_in=0,gaps_out=0,border_size=0},animations={enabled=fals
 hl.config({decoration={blur={enabled=true,size=4,passes=2,xray=false}}})
 LUA
 (cd "$project"; python3 -B -c 'import cove; print(cove.GLASS_RULE)') >> config.lua
+if [[ ${2:-} == --switch ]]; then
+    echo 'package.path = "/usr/share/omarchy/?.lua;" .. package.path' >>config.lua
+    echo 'require("default.hypr.helpers")' >>config.lua
+    cat "$project/switcher.lua" >>config.lua
+fi
 python3 -B "$project/tests/nested-output.py" >parent.log 2>&1 & relay=$!
 for i in {1..20}; do [[ -S run/parent ]] && break; sleep .04; done
 test -S run/parent
@@ -107,6 +116,10 @@ pointer() { echo "$*" >&3; sleep .13; }
 right() { pointer set "$1" 733; pointer press button3; pointer release button3; }
 # Keep the client socket path below Qt's Unix-domain socket name limit.
 ln -s run r
+if [[ ${2:-} == --switch ]]; then
+    source "$project/tests/switch-smoke.sh"
+    exit 0
+fi
 source "$project/tests/glass-smoke.sh"
 WAYLAND_DISPLAY=wayland-2 foot --app-id=zen-browser /usr/bin/sleep 45 >foot.log 2>&1 &
 windowpid=$!
