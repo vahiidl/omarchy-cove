@@ -172,7 +172,9 @@ PREVIOUS={"e3fce39fed3cdf106a877e7fc717ff0a3142a84d36fdc2ac41a9cef5fcce4b94",
           "7ad06827138683eb80ad797ef01ab8f399eb9bbdb5c193adcfce0f1b80c1ea30",
           "2fcbdcabf972a0adbfc7b9b8b9467275d7b3d4d662e6d0f3684b4026e21b3f5f",
           "d9693fb2caef5f47c9b3e6395265ed7f99e4aecdb0005053440b6f3d05561723",
-          "9aa826eaff5ceeffdbb9da213f906844dfdfd4eaf18cc94595ef3b55a2cafbee"}
+          "9aa826eaff5ceeffdbb9da213f906844dfdfd4eaf18cc94595ef3b55a2cafbee",
+          "53bb235153a7e5b2851f9abae0f4620f570c104aad2293f4b418bbb2bb001da6",
+          "486742c8dc16ed351d8d73fbb4c22bdac7d92a150075c98ca9cb17928761b2dc"}
 
 
 def update_local():
@@ -182,7 +184,7 @@ def update_local():
         raise ValueError("Use the native update command for a checkout.")
     before=fingerprint(TARGET)
     if before not in PREVIOUS:
-        raise ValueError("Expected an unmodified known Cove installation through 0.24.0. Compare your local files before updating.")
+        raise ValueError("Expected an unmodified supported Cove build. Compare your local files before updating.")
     preflight(ROOT)
     with tempfile.TemporaryDirectory(dir=TARGET.parent.parent) as temp:
         stage=Path(temp)/ID

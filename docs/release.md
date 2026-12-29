@@ -14,7 +14,7 @@ For a Git-managed installation, use `omarchy plugin add https://github.com/vahii
 
 ## Updates
 
-For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1, the initial 0.23.2 runtime, the local 0.24.0 Blood build or 0.24.1–0.24.2 (portable or local Blood), verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
+For an unmodified manual 0.18.1, 0.19.0, 0.20.0, 0.20.1, 0.21.0, 0.22.0, 0.23.0, 0.23.1, the initial 0.23.2 runtime, the local 0.24.0 Blood build or 0.24.1–0.24.3 (portable or local Blood), verify and unpack the new archive separately. While unlocked, run `python3 -B tools/manage.py update-local` in the new folder. It compares all old files against the known release, validates the incoming tree, saves a private backup, then exchanges the folders atomically and migrates an active installation. After success run `omarchy restart shell`. Keep the backup until you have checked your desktop.
 
 An interrupted update leaves a marker at ~/.local/state/omarchy/cove-update-pending.json. Keep it with the matching before-cove-update-* folder. For a manual release run `python3 -B tools/manage.py resume` from the same unpacked folder. For a native checkout run it from the installed checkout. Resume checks the current files and uses current preferences. If the original version is still present, resume clears the marker and you can retry the update. If unexpected files or edits are reported, compare them privately before retrying. Never overwrite newer configuration with the snapshot.
 
@@ -33,7 +33,9 @@ python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py recover &&
   omarchy restart shell
 ```
 
-If interrupted again during setup recovery, repeat the command. The first activation record stays pending until recovery finishes. If the native workspace helper stopped before returning its layout snapshot, check individual workspace overrides against the saved layouts. Cove can safely identify only the generated default in that case. Older interrupted installations with an empty record have no saved intent. Compare their private snapshot manually before making changes.
+If recovery stops, repeat the command. From 0.24.4, setup records all proposed workspace files before applying them. Recovery checks the result before clearing the pending record. Keep the same state directory throughout setup and recovery.
+
+If an older 0.24.3 setup left unrecorded numbered workspace files, compare them with the layouts in the private setup backup named in `live.json`. Move the unrecorded numbered files to a separate private folder, retry recovery and put back any personal overrides you want to keep. Preserve the originals until you have checked your desktop. Older interrupted installations with an empty record have no saved intent. Compare their private snapshot manually before making changes.
 
 This path bypasses shell reload IPC for the managed configuration, restores the original bar and disables Cove. If an ownership check fails, keep the installation and live.json together. Compare the marked Lua section and bar entries with the original snapshot before proceeding. Never reset user configuration or remove a plugin still referenced by Lua. If the desktop is already restored but disabling failed, run `omarchy plugin disable vahid.cove`.
 

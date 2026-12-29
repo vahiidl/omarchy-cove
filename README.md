@@ -2,7 +2,7 @@
 
 Cove adds a macOS-inspired Dock, menu bar, Control Center and System Settings to Omarchy. **Super+Space** still opens Omarchy’s launcher.
 
-**0.24.3 beta** · Tested on Omarchy 4.6.3 · [Install](#install) · [Update](docs/release.md#updates) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+**0.24.4 beta** · Tested on Omarchy 4.6.3 · [Install](#install) · [Update](docs/release.md#updates) · [User guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
 [![Hovering over the Dock, opening Control Center and switching to light mode](media/cove.gif)](media/cove.mp4)
 

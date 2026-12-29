@@ -46,6 +46,9 @@ def run(*args, **env):
     return result.stdout.strip()
 
 
+ABSENT = object()
+
+
 def atomic(path, data, expected=None):
     if path.is_symlink():
         raise ValueError(f"Refusing to overwrite symlink: {path.name}")
@@ -59,6 +62,10 @@ def atomic(path, data, expected=None):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
+            if expected is ABSENT:
+                # Publish a complete new file without replacing a concurrent edit.
+                os.link(temp, target)
+                return
             if expected is not None and target.read_bytes() != expected:
                 raise ValueError(f"{path.name} changed. Reopen settings and try again.")
             os.replace(temp, target)
@@ -187,7 +194,7 @@ def check_hypr():
 LIVE = SAVE / "live.json"
 PREFS = SAVE / "settings.json"
 CURRENT = STATE / "current"
-LAYOUT = STATE / "workspace-layouts"
+LAYOUT = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "omarchy/workspace-layouts"
 FOLLOW_APPEARANCE = 5
 POSITIONS = ["bottom", "left", "right"]
 THEMES = ["cove-light", "cove-dark"]
@@ -835,30 +842,100 @@ def set_shell(original, old, new, pins_override=None, recovery=False):
         raise
 
 
-def saved_modes():
-    return {f.name: f.read_text() for f in LAYOUT.glob("*.lua")
-            if re.fullmatch(r"(?:default|[0-9]+)\.lua", f.name)}
+def saved_modes(folder=None):
+    folder = LAYOUT if folder is None else folder
+    if folder.is_symlink():
+        raise ValueError("Check the workspace layout directory link")
+    if not folder.exists():
+        return {}
+    modes = {}
+    for path in folder.iterdir():
+        if re.fullmatch(r"(?:default|[0-9]+)\.lua", path.name):
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Check workspace layout file {path.name}")
+            modes[path.name] = path.read_bytes().decode()
+    return modes
+
+
+def check_layout_root(record):
+    root = Path(record.get("layoutRoot", STATE / "workspace-layouts"))
+    if root != LAYOUT:
+        raise ValueError("Restore the original XDG_STATE_HOME before changing workspace layouts")
+
+
+FLOATING_DEFAULT = 'o.workspace_mode({ default = "floating" })\n'
+
+
+def plan_layout(before):
+    # Let Omarchy identify occupied and minimized workspaces. The helper
+    # can emit several overrides before writing the new default.
+    with tempfile.TemporaryDirectory(dir=SAVE) as state:
+        folder = Path(state) / "omarchy/workspace-layouts"
+        folder.mkdir(parents=True)
+        for name, text in before.items():
+            (folder / name).write_bytes(text.encode())
+        run("omarchy", "hyprland", "workspace", "layout", "default", "floating",
+            XDG_STATE_HOME=state)
+        plan = saved_modes(folder)
+    if plan.get("default.lua") != FLOATING_DEFAULT:
+        raise ValueError("Could not verify the new workspace default")
+    for name, text in plan.items():
+        if name != "default.lua" and text not in {
+                f'o.workspace_mode({{ workspace = "{Path(name).stem}", mode = "{mode}" }})\n'
+                for mode in MODES}:
+            raise ValueError(f"Unexpected workspace layout in {name}")
+    if saved_modes() != before:
+        raise ValueError("Workspace layouts changed during setup")
+    return plan
+
+
+def refresh_modes(recovery):
+    run("hyprctl", "reload", "config-only")
+    check_hypr()
+    if not recovery:
+        for widget in ("workspaces", "dock"):
+            run("omarchy-shell", "-q", "omarchy." + widget, "refresh")
+
+
+def apply_initial_layout(record):
+    before = record["modes"]
+    plan = plan_layout(before)
+    record["floating"] = plan
+    atomic(LIVE, encode(record))
+    # Preserve occupied workspaces before changing the fallback.
+    for name in sorted(plan, key=lambda key: key == "default.lua"):
+        if plan[name] != before.get(name):
+            expected = before[name].encode() if name in before else ABSENT
+            atomic(LAYOUT / name, plan[name].encode(), expected)
+    refresh_modes(False)
+    if saved_modes() != plan:
+        raise ValueError("Workspace layouts changed during setup")
 
 
 def restore_modes(record, recovery=False):
     # Only undo the files Omarchy created or changed for this activation.
+    check_layout_root(record)
     original = record["modes"]
     this_run = record.get("floating", {})
     current = saved_modes()
-    for name in set(original) | set(this_run):
+    for name in sorted(set(original) | set(this_run), key=lambda key: key != "default.lua"):
         if not re.fullmatch(r"(?:default|[0-9]+)\.lua", name):
             raise ValueError("Invalid layout file")
         if current.get(name) != this_run.get(name) or current.get(name) == original.get(name):
             continue
         path = LAYOUT / name
         if name in original:
-            atomic(path, original[name].encode())
+            expected = current[name].encode() if name in current else ABSENT
+            atomic(path, original[name].encode(), expected)
+            current[name] = original[name]
         else:
+            if path.is_symlink() or path.read_bytes() != current[name].encode():
+                raise ValueError(f"Workspace layout {name} changed during recovery")
             path.unlink()
-    run("hyprctl", "reload", "config-only")
-    check_hypr()
-    if not recovery:
-        run("omarchy-shell", "-q", "omarchy.dock", "refresh")
+            del current[name]
+    refresh_modes(recovery)
+    if saved_modes() != current:
+        raise ValueError("Workspace layouts changed during recovery. Check them before retrying.")
 
 
 # Only replace exact, previously shipped files. Leave custom backgrounds alone.
@@ -1009,6 +1086,7 @@ def layouts():
 
 
 def update_layouts(record, choices):
+    check_layout_root(record)
     before = saved_modes()
     try:
         # Omarchy retains occupied workspaces when setting the default.
@@ -1018,7 +1096,7 @@ def update_layouts(record, choices):
         if any(layouts()[key] != value for key, value in choices.items()):
             raise ValueError("Workspace layout change did not take effect")
     except Exception:
-        restore_modes({"modes": before, "floating": saved_modes()})
+        restore_modes({"modes": before, "floating": saved_modes(), "layoutRoot": str(LAYOUT)})
         raise
     after = saved_modes()
     tracked = record.setdefault("floating", dict(before))
@@ -1034,7 +1112,7 @@ def update_layouts(record, choices):
             tracked[name] = after[name]
         else:
             tracked.pop(name, None)
-    return {"modes": before, "floating": after}
+    return {"modes": before, "floating": after, "layoutRoot": str(LAYOUT)}
 
 
 def change(record, old, new, choices=None, profile=None, upgrade=False, recovery=False):
@@ -1122,7 +1200,10 @@ def change(record, old, new, choices=None, profile=None, upgrade=False, recovery
                 record["history"] = ([snapshot] + record.get("history",[]))[:10]
         committed = {**record, "applied": new}
         committed.pop("activation", None)
+        if old and not new and "floating" in record:
+            committed["restoreLayouts"] = True
         atomic(LIVE, encode(committed))
+        return committed
     except Exception as error:
         errors = []
         for back in reversed(undo):
@@ -1137,7 +1218,28 @@ def change(record, old, new, choices=None, profile=None, upgrade=False, recovery
         raise
 
 
-INTERRUPTED = "Cove setup was interrupted. Run python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py recover before retrying."
+INTERRUPTED = "Cove setup or restore was interrupted. Run python3 -B ~/.config/omarchy/plugins/vahid.cove/cove.py recover before retrying."
+
+
+def interrupted(record):
+    return "activation" in record or "restoreLayouts" in record
+
+
+def finish_restore(record, action):
+    recovery = action == "recover"
+    if "restoreLayouts" in record:
+        restore_modes(record, recovery)
+        if recovery:
+            before = SHELL.read_bytes()
+            data = json.loads(before)
+            disable_widget(data)
+            if data != json.loads(before):
+                atomic(SHELL, encode(data), before)
+        record.pop("restoreLayouts")
+        atomic(LIVE, encode(record))
+    if action == "deactivate":
+        run("omarchy", "plugin", "disable", PLUGIN)
+    return {"restored": True, "restartShell": recovery}
 
 
 def recover_activation(record):
@@ -1182,9 +1284,11 @@ def recover_activation(record):
     # First activation preserves system icons. Workspace layouts are opt-in.
     if pending["layout"]:
         if "floating" not in record:
-            # The native layout helper may have exited before returning its
-            # snapshot. Only the exact generated default is known at this point.
-            record["floating"] = {"default.lua": 'o.workspace_mode({ default = "floating" })\n'}
+            # 0.24.3 has no ownership information for these overrides.
+            if set(saved_modes()) - {"default.lua"}:
+                raise ValueError("Compare numbered workspace layouts with the setup backup. "
+                                 "Move unrecorded overrides aside before retrying recovery.")
+            record["floating"] = {"default.lua": FLOATING_DEFAULT}
         restore_modes(record, recovery=True)
     record.pop("activation")
     atomic(LIVE, encode(record))
@@ -1194,7 +1298,7 @@ def recover_activation(record):
 def doctor():
     # Keep this path read-only, including on an unconfigured desktop.
     record=json.loads(LIVE.read_bytes()) if LIVE.is_file() else {}
-    if "activation" in record:
+    if interrupted(record):
         raise ValueError(INTERRUPTED)
     missing = [exe for exe in ("omarchy", "omarchy-shell", "hyprctl", "magick", "omarchy-dock", "quickshell", "gio", "xdg-mime",
                                 "omarchy-hyprland-window-minimize") if not shutil.which(exe)]
@@ -1252,7 +1356,7 @@ def enable(options=None):
     validate(prefs)
     if LIVE.exists():
         prior = json.loads(LIVE.read_bytes())
-        if "activation" in prior:
+        if interrupted(prior):
             raise ValueError(INTERRUPTED)
         if prior["applied"]:
             raise ValueError("Cove already configured. See live.json.")
@@ -1274,11 +1378,12 @@ def enable(options=None):
     shutil.copyfile(path, copy)
     shutil.copyfile(SHELL, backup / "shell.json")
     shutil.copyfile(HYPR, backup / "hyprland.lua")
+    modes = saved_modes()
     if LAYOUT.is_dir():
-        shutil.copytree(LAYOUT, backup / "layouts")
+        shutil.copytree(LAYOUT, backup / "layouts", symlinks=True)
     record = dict(original=original, shortcuts=plan, theme=(CURRENT / "theme.name").read_text().strip(),
                   wall=str(path), copy=str(copy), icons=run("omarchy", "icons", "current", "--id"),
-                  backup=str(backup), modes=saved_modes(), applied={})
+                  backup=str(backup), modes=modes, layoutRoot=str(LAYOUT), applied={})
     # The shell draws Cove tiles itself. Preserve the system-wide icon set
     # on new installs. Earlier activation records retain their original choice.
     record["coveIcons"] = record["icons"]
@@ -1286,20 +1391,18 @@ def enable(options=None):
     install_menu()
     change_layout = not options.get("keepLayout") and set(record["modes"]) <= {"default.lua"}
     record["activation"] = {"target": prefs, "layout": change_layout}
+    if change_layout:
+        record["floating"] = dict(modes)
     atomic(LIVE, encode(record))
     # Omarchy keeps occupied desktops in their previous layout. Preserve explicit
     # per-desktop overrides too, even on a currently empty desktop.
     if change_layout:
         try:
-            run("omarchy", "hyprland", "workspace", "layout", "default", "floating")
-            record["floating"] = saved_modes()
-            if "floating" not in record["floating"].get("default.lua", ""):
-                raise ValueError("Could not set the desktop layout")
-            atomic(LIVE, encode(record))
+            apply_initial_layout(record)
             change(record, {}, prefs)
         except Exception:
-            record["floating"] = saved_modes()
-            restore_modes(record)
+            if record["floating"] != modes:
+                restore_modes(record, recovery=True)
             raise
     else:
         change(record, {}, prefs)
@@ -1462,7 +1565,7 @@ def main(action, options):
     if action == "status":
         # live.json is replaced atomically. Reading it never needs a writable home.
         record=json.loads(LIVE.read_bytes())
-        if "activation" in record:
+        if interrupted(record):
             raise ValueError(INTERRUPTED)
         applied = split_dock_files(record["applied"])
         applied.pop("searchIcon",None)
@@ -1500,6 +1603,10 @@ def main(action, options):
         if action == "enable":
             return {**enable(), "fontCache":font_health.inspect(FONT_CACHE)}
         record = json.loads(LIVE.read_bytes())
+        if "restoreLayouts" in record:
+            if action in ("restore", "deactivate", "recover"):
+                return finish_restore(record, action)
+            raise ValueError(INTERRUPTED)
         if "activation" in record:
             if action == "recover":
                 return recover_activation(record)
@@ -1594,13 +1701,8 @@ def main(action, options):
                 return {"ok": True, "fontCache":font_health.inspect(FONT_CACHE)}
             return {"ok": True}
         if action in ("restore","deactivate","recover"):
-            recovery = action=="recover"
-            change(record, old, {}, recovery=recovery)
-            if "floating" in record:
-                restore_modes(record, recovery)
-            if action=="deactivate":
-                run("omarchy", "plugin", "disable", PLUGIN)
-            return {"restored": True, "restartShell": recovery}
+            committed = change(record, old, {}, recovery=action=="recover")
+            return finish_restore(committed, action)
         raise ValueError("Unknown command")
 
 

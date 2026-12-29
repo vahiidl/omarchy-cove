@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## 0.24.4 · Workspace layouts
+
+Leave Keep workspace layout selected to preserve the existing setup. If the user opts into floating and has no numbered overrides, `plan_layout()` runs Omarchy's own default layout helper with a private XDG state directory. Validate its output against the installed Omarchy API before changing the supported version. The helper also requests a reload and sends a notification. Keep it behind explicit Apply.
+
+`live.json` stores the original files in `modes` and the complete intended result in `floating`. Publish numbered files before the default. On restore, reverse that order and preserve later edits. The `restoreLayouts` marker lets recovery finish after the other desktop settings are already restored. See [tests](testing.md) and [recovery before removal](release.md#recovery).
+
 ## 0.24.3 · Activation recovery
 
 `enable()` in `cove.py` records `activation.target` and the layout choice in private `live.json` before applying desktop changes. `change()` saves the previous preferences and a digest of the intended write, then commits the active record in one replacement. Never treat a pending record as an unused installation.

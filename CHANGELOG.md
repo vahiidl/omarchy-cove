@@ -1,5 +1,10 @@
 # Changes
 
+## 0.24.4 · Workspace recovery
+
+- Cove records the complete workspace layout plan before applying it. Recovery preserves later edits and checks the restored files before reporting success.
+- If a restore stops partway through, you can rerun the recovery command.
+
 ## 0.24.3 · Setup recovery
 
 - Recover an interrupted first activation from the terminal, even if the shell cannot load. Cove records the intended changes before applying them and keeps the recovery record until restoration finishes.

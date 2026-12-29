@@ -2,6 +2,10 @@
 
 See the [local Blood build](blood.md) for the helper comparisons and time to populated Settings pages.
 
+## 0.24.4 · Workspace layouts
+
+Run `python3 -B tests/test_system.py` in the isolated environment from `tests/check.sh`. The workspace tests stop setup after each numbered file and the default, interrupt restoration, introduce a later edit and simulate an incomplete removal. They also check recovery with no previous default and an older record missing the file list.
+
 ## 0.24.3 · Interrupted setup
 
 The desktop tests use a disposable home and fake desktop commands. A child process exits immediately after each selected write, skipping in-memory cleanup. Recovery runs in the parent and checks preferences, shell settings, the Hyprland block, theme, wallpaper and workspace layouts. The suite also interrupts recovery itself and checks that subsequent user changes survive. Run `bash tests/check.sh` for the full suite. These tests do not simulate a power outage or a filesystem failure.

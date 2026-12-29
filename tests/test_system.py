@@ -19,7 +19,7 @@ class DesktopTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         spec = importlib.util.spec_from_file_location("cove", Path(__file__).resolve().parents[1] / "cove.py")
         self.c = c = importlib.util.module_from_spec(spec)
-        with patch.dict(os.environ, HOME=tmp.name, XDG_CACHE_HOME=""):
+        with patch.dict(os.environ, HOME=tmp.name, XDG_CACHE_HOME="", XDG_STATE_HOME=""):
             spec.loader.exec_module(c)
         c.LAYOUT.mkdir(parents=True)
         (c.LAYOUT / "default.lua").write_text("dwindle")
@@ -40,7 +40,7 @@ class DesktopTest(unittest.TestCase):
         self.icons = "original"
         self.current = "dwindle"
         self.default = "dwindle"
-        self.fail = False
+        self.fail_reload = False
         self.enterContext(patch.object(data, "read", return_value=None))
         self.enterContext(patch.object(data, "CONFIG", c.CONFIG))
         self.enterContext(patch.object(data, "CURRENT", c.CURRENT))
@@ -72,8 +72,8 @@ class DesktopTest(unittest.TestCase):
             subprocess.run(["luac","-p",str(c.HYPR)],check=True)
             return "ok"
         if cmd[0] == "omarchy-shell":
-            if self.fail:
-                self.fail = False
+            if self.fail_reload:
+                self.fail_reload = False
                 raise RuntimeError("reload failed")
             return "ok"
         if cmd[:2] == ("omarchy","hyprland"):
@@ -84,8 +84,11 @@ class DesktopTest(unittest.TestCase):
                 (c.LAYOUT / "1.lua").write_text(self.current)
                 return ""
             self.default = cmd[-1]
-            (c.LAYOUT / "default.lua").write_text(self.default)
-            (c.LAYOUT / "2.lua").write_text("dwindle")
+            folder=Path(env.get("XDG_STATE_HOME", c.STATE.parent))/"omarchy/workspace-layouts"
+            (folder/"default.lua").write_text(f'o.workspace_mode({{ default = "{self.default}" }})\n')
+            for number in (2,4,6):
+                (folder/f"{number}.lua").write_text(
+                    f'o.workspace_mode({{ workspace = "{number}", mode = "dwindle" }})\n')
         elif cmd[1:3] == ("theme","set"):
             (c.CURRENT / "theme.name").write_text(cmd[3])
         elif cmd[1:3] == ("icons","set"):
@@ -103,7 +106,7 @@ class DesktopTest(unittest.TestCase):
     def restored(self):
         c = self.c
         self.assertEqual(self.icons,"original")
-        self.assertEqual(self.wall.name,"original.png")
+        self.assertEqual((c.CURRENT/"background").resolve(),c.CURRENT/"original.png")
         self.assertEqual(c.saved_modes(),{"default.lua":"dwindle"})
         self.assertEqual((c.CURRENT / "theme.name").read_text(),"existing")
 
@@ -191,9 +194,9 @@ class DesktopTest(unittest.TestCase):
     def test_recover_without_shell_ipc(self):
         c=self.c
         c.main("enable",{})
-        self.fail=True
+        self.fail_reload=True
         c.main("recover",{})
-        self.assertTrue(self.fail)
+        self.assertTrue(self.fail_reload)
         recovered=json.loads(c.SHELL.read_bytes())
         self.assertIn(c.PLUGIN,recovered["disabledPlugins"])
         self.assertNotIn("omarchy.dock",recovered["disabledPlugins"])
@@ -219,7 +222,7 @@ class DesktopTest(unittest.TestCase):
             finally:
                 os._exit(1)
         self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]),73)
-        self.assertIn("activation",json.loads(c.LIVE.read_bytes()))
+        self.assertTrue(c.interrupted(json.loads(c.LIVE.read_bytes())))
 
     def recover_interruption(self):
         c=self.c
@@ -228,9 +231,9 @@ class DesktopTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"recover"):
                 c.main(action,{})
         self.assertEqual(c.LIVE.read_bytes(),pending)
-        self.fail=True
+        self.fail_reload=True
         self.assertTrue(c.main("recover",{})["restartShell"])
-        self.assertTrue(self.fail, "Recovery must not require shell IPC")
+        self.assertTrue(self.fail_reload, "Recovery must not require shell IPC")
         self.assertNotIn("activation",json.loads(c.LIVE.read_bytes()))
         self.assertFalse(json.loads(c.LIVE.read_bytes())["applied"])
         data=json.loads(c.SHELL.read_bytes())
@@ -250,11 +253,105 @@ class DesktopTest(unittest.TestCase):
         c=self.c
         def stop_in_layout(*args,**kwargs):
             if args[:5]==("omarchy","hyprland","workspace","layout","default"):
-                (c.LAYOUT/"default.lua").write_text('o.workspace_mode({ default = "floating" })\n')
+                self.fake(*args,**kwargs)
                 raise SystemExit
             return self.fake(*args,**kwargs)
         with patch.object(c,"run",stop_in_layout), self.assertRaises(SystemExit):
             c.main("enable",{})
+        self.assertEqual(c.saved_modes(),{"default.lua":"dwindle"})
+        self.recover_interruption()
+
+    def test_interrupted_workspace_publication(self):
+        c=self.c
+        for name in ("2.lua","4.lua","6.lua","default.lua"):
+            with self.subTest(name=name):
+                self.fail_reload=False
+                c.SHELL.write_bytes(c.encode(self.orig))
+                self.interrupt_write("enable",c.LAYOUT/name)
+                plan=json.loads(c.LIVE.read_bytes())["floating"]
+                self.assertEqual(set(plan),{"default.lua","2.lua","4.lua","6.lua"})
+                self.assertEqual(c.saved_modes()[name],plan[name])
+                self.recover_interruption()
+
+    def test_interrupted_layout_recovery_keeps_later_edits(self):
+        c=self.c
+        self.interrupt_write("enable",c.LAYOUT/"default.lua")
+        (c.LAYOUT/"4.lua").write_text("-- personal")
+        (c.LAYOUT/"9.lua").write_text("-- new")
+        self.interrupt_write("recover",c.LAYOUT/"default.lua")
+        self.assertTrue(c.main("recover",{})["restored"])
+        self.assertEqual(c.saved_modes(),{"default.lua":"dwindle","4.lua":"-- personal","9.lua":"-- new"})
+
+    def test_layout_without_previous_default(self):
+        c=self.c
+        (c.LAYOUT/"default.lua").unlink()
+        self.interrupt_write("enable",c.LAYOUT/"default.lua")
+        self.assertTrue(c.main("recover",{})["restored"])
+        self.assertEqual(c.saved_modes(),{})
+
+    def test_legacy_untracked_overrides_need_review(self):
+        c=self.c
+        self.interrupt_write("enable",c.LIVE)
+        legacy=json.loads(c.LIVE.read_bytes())
+        del legacy["floating"]
+        c.LIVE.write_bytes(c.encode(legacy))
+        (c.LAYOUT/"4.lua").write_text("-- unknown")
+        (c.LAYOUT/"default.lua").write_text(c.FLOATING_DEFAULT)
+        with self.assertRaisesRegex(ValueError,"numbered workspace"):
+            c.main("recover",{})
+        self.assertIn("activation",json.loads(c.LIVE.read_bytes()))
+        self.assertEqual((c.LAYOUT/"4.lua").read_text(),"-- unknown")
+        (c.LAYOUT/"4.lua").rename(c.HOME/"keep.lua")
+        self.recover_interruption()
+
+    def test_late_layout_during_planning(self):
+        c=self.c
+        def late(*cmd,**env):
+            output=self.fake(*cmd,**env)
+            if "XDG_STATE_HOME" in env:
+                (c.LAYOUT/"2.lua").write_text("-- saved elsewhere")
+            return output
+        with patch.object(c,"run",late), self.assertRaisesRegex(ValueError,"changed during setup"):
+            c.main("enable",{})
+        self.assertTrue(c.main("recover",{})["restored"])
+        self.assertEqual(c.saved_modes(),{"default.lua":"dwindle","2.lua":"-- saved elsewhere"})
+
+    def test_retry_normal_layout_restore(self):
+        c=self.c
+        c.main("enable",{})
+        self.interrupt_write("restore",c.LAYOUT/"default.lua")
+        self.assertIn("restoreLayouts",json.loads(c.LIVE.read_bytes()))
+        self.recover_interruption()
+
+    def test_recovery_requires_original_layout_root(self):
+        c=self.c
+        self.interrupt_write("enable",c.LAYOUT/"default.lua")
+        with patch.object(c,"LAYOUT",c.HOME/"other"), self.assertRaisesRegex(ValueError,"XDG_STATE_HOME"):
+            c.main("recover",{})
+        self.assertIn("activation",json.loads(c.LIVE.read_bytes()))
+        self.recover_interruption()
+
+    def test_conflicting_workspace_files_are_preserved(self):
+        c=self.c
+        existing=c.LAYOUT/"2.lua"
+        existing.write_bytes(b"-- personal\r\n")
+        c.main("enable",{})
+        self.assertNotIn("floating",json.loads(c.LIVE.read_bytes()))
+        c.main("recover",{})
+        self.assertEqual(existing.read_bytes(),b"-- personal\r\n")
+        self.assertEqual((c.LAYOUT/"default.lua").read_text(),"dwindle")
+
+    def test_verify_restore_before_success(self):
+        c=self.c
+        self.interrupt_write("enable",c.LAYOUT/"default.lua")
+        override=c.LAYOUT/"2.lua"
+        unlink=Path.unlink
+        def skip(path,*args,**kwargs):
+            if path!=override:
+                unlink(path,*args,**kwargs)
+        with patch.object(Path,"unlink",skip),self.assertRaisesRegex(ValueError,"during recovery"):
+            c.main("recover",{})
+        self.assertTrue(override.exists())
         self.recover_interruption()
 
     def test_interrupted_theme_and_later_wallpaper(self):
@@ -828,7 +925,7 @@ assert(command=="omarchy-shell coveDesktop overview")
 
     def test_partial_failure(self):
         c = self.c
-        self.fail = True
+        self.fail_reload = True
         with self.assertRaises(RuntimeError):
             c.main("enable",{})
         self.assertEqual(json.loads(c.SHELL.read_bytes()),self.orig)
@@ -854,7 +951,7 @@ assert(command=="omarchy-shell coveDesktop overview")
         right[-1]["searchIcon"]=True
         right.reverse()
         c.SHELL.write_bytes(c.encode(data))
-        self.fail=True
+        self.fail_reload=True
         with self.assertRaises(RuntimeError): c.main("upgrade",{})
         self.assertEqual(c.HYPR.read_text(),lua)
         self.assertEqual(json.loads(c.SHELL.read_bytes()),data)
